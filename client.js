@@ -1061,7 +1061,7 @@ const DW_CSS = `
 .dw-tabs {
   display: flex;
   align-items: stretch;
-  height: 33px;
+  height: 46px;
   flex: 0 0 auto;
   overflow-x: auto;
   overflow-y: hidden;
@@ -1069,11 +1069,14 @@ const DW_CSS = `
   background: var(--dsw-alias-bg-layer-1, #22242a);
   scrollbar-width: thin;
 }
+/* 两行一个标签：上面环境、下面对象，顶边那 2px 是环境色（--dw-tab-accent
+   由标签内联给出；没有环境的工作台退回中性的品牌色）。 */
 .dw-tab {
+  --dw-tab-accent: var(--dsw-alias-brand-primary, #4b8bf5);
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 8px 0 10px;
+  padding: 2px 6px 0 10px;
   border: none;
   border-right: 1px solid var(--dsw-alias-border-l1, #2c2f36);
   background: transparent;
@@ -1082,14 +1085,36 @@ const DW_CSS = `
   font-size: 12px;
   white-space: nowrap;
   max-width: 220px;
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--dw-tab-accent) 42%, transparent);
 }
 .dw-tab:hover { background: var(--dsw-alias-bg-overlay, #2b2f37); color: var(--dsw-alias-label-primary, #e6e8ec); }
 .dw-tab-active {
   color: var(--dsw-alias-label-primary, #e6e8ec);
-  background: var(--dsw-alias-bg-base, #1b1d21);
-  box-shadow: inset 0 2px 0 var(--dsw-alias-brand-primary, #4b8bf5);
+  background: color-mix(in srgb, var(--dw-tab-accent) 12%, var(--dsw-alias-bg-base, #1b1d21));
+  box-shadow: inset 0 2px 0 var(--dw-tab-accent);
 }
-.dw-tab-label { overflow: hidden; text-overflow: ellipsis; }
+.dw-tab-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+}
+.dw-tab-env {
+  overflow: hidden;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 11px;
+  letter-spacing: .02em;
+  color: var(--dw-tab-accent);
+  text-overflow: ellipsis;
+}
+.dw-tab-label {
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+}
 .dw-tab-close {
   width: 15px;
   height: 15px;
@@ -2825,6 +2850,85 @@ function dwNodeKey(kind, ...parts) {
   return [kind, ...parts].join(':')
 }
 
+/**
+ * 环境在界面上的名字；环境表里没有这一项时返回空串。
+ *
+ * 内部键只该出现在 RPC 与快照里：规则解析出来的环境键恰好就是 nacos 租户名
+ * （`dev1`），看着还像人话；手动添加的环境却把用户起的名字哈希成
+ * `manual:<id>` 当键，直接贴到标签上就是一串乱码。所以凡是给人看的都走这里。
+ */
+function dwEnvironmentLabel(state, env) {
+  const key = String(env ?? '')
+  if (key === '') return ''
+  const environments = Array.isArray(state?.environments) ? state.environments : []
+  const found = environments.find((environment) => String(environment?.env ?? '') === key)
+  return String(found?.label ?? '')
+}
+
+/** 标签角标的环境名：先问当前环境表，环境已不在树里时才用打开时记下的名字。 */
+function dwTabEnvironmentName(state, tab) {
+  const key = String(tab?.env ?? '')
+  if (key === '') return ''
+  return dwEnvironmentLabel(state, key) || String(tab?.envLabel ?? '') || key
+}
+
+/** 「环境 · 实例」这一行；环境显示名字，实例显示别名。 */
+function dwTabSubtitle(state, tab) {
+  const parts = [dwTabEnvironmentName(state, tab), String(tab?.instanceLabel ?? '')].filter((part) => part !== '')
+  return parts.length > 0 ? parts.join(' · ') : String(tab?.subtitle ?? '')
+}
+
+/** 打开控制台时记下的「环境 · 实例」，环境优先用显示名而不是内部键。 */
+function dwConsoleSubtitle(envLabel, env, instanceLabel) {
+  const name = String(envLabel ?? '') || String(env ?? '')
+  return [name, instanceLabel].filter((part) => typeof part === 'string' && part !== '').join(' · ')
+}
+
+/**
+ * 手挑的环境色板，按 HSL 三值写，深浅主题下都能读。
+ *
+ * 顺序有讲究：相邻两格的颜色在色相上尽量隔开，因为环境是按位次取色的——
+ * dev1 / qa2 / uat3 / pims-prod 这样的四个环境正好拿到蓝、橙、绿、紫，一眼分得开。
+ */
+const DW_ENV_TONES = [
+  'hsl(214 78% 58%)', // 蓝
+  'hsl(32 88% 54%)',  // 橙
+  'hsl(152 52% 44%)', // 绿
+  'hsl(274 62% 64%)', // 紫
+  'hsl(348 68% 58%)', // 红
+  'hsl(188 72% 44%)', // 青
+  'hsl(96 42% 44%)',  // 橄榄
+  'hsl(250 60% 68%)', // 淡靛
+]
+
+/** 一个字符串的稳定整数哈希（FNV-1a），环境不在当前环境表里时用来挑色。 */
+function dwStableHash(text) {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash
+}
+
+/**
+ * 一个环境在标签上的颜色；空环境返回空串（标签保持宿主的中性配色）。
+ *
+ * 颜色按环境**名字排序后的位次**取，而不是按哈希取：哈希撞车或落在相邻两格
+ * 时两个环境会长得很像，而位次能让当前这几个环境一定分到不同的颜色。代价是
+ * 环境集合变了（删掉一个、或新加一个排在前面的）时，排在它后面的环境会换色。
+ * 已经不在环境表里的旧标签退回哈希，颜色固定下来不再抖动。
+ */
+function dwEnvironmentTone(state, env) {
+  const key = String(env ?? '')
+  if (key === '') return ''
+  const environments = Array.isArray(state?.environments) ? state.environments : []
+  const known = [...new Set(environments.map((environment) => String(environment?.env ?? '')).filter((each) => each !== ''))]
+    .sort((left, right) => (dwEnvironmentLabel(state, left) || left).localeCompare(dwEnvironmentLabel(state, right) || right))
+  const at = known.indexOf(key)
+  return DW_ENV_TONES[(at >= 0 ? at : dwStableHash(key)) % DW_ENV_TONES.length]
+}
+
 /** Format a duration for the log and the result bar. */
 function dwDuration(milliseconds) {
   const value = Number(milliseconds)
@@ -3029,6 +3133,7 @@ function dwReadConsoles(root) {
         kind: 'sql',
         title: String(tab.title ?? tab.database ?? ''),
         env: String(tab.env ?? ''),
+        envLabel: String(tab.envLabel ?? ''),
         subtitle: String(tab.subtitle ?? ''),
         dbId: tab.dbId,
         database: String(tab.database ?? ''),
@@ -3139,6 +3244,7 @@ function dwCreateStore(translate) {
         id: tab.id,
         title: tab.title,
         env: tab.env,
+        envLabel: tab.envLabel,
         subtitle: tab.subtitle,
         dbId: tab.dbId,
         database: tab.database,
@@ -3184,6 +3290,7 @@ function dwCreateStore(translate) {
         kind: 'sql',
         title: String(tab.title ?? ''),
         env: String(tab.env ?? ''),
+        envLabel: String(tab.envLabel ?? ''),
         subtitle: String(tab.subtitle ?? ''),
         dbId: tab.dbId,
         database: String(tab.database ?? ''),
@@ -3714,6 +3821,7 @@ function dwCreateStore(translate) {
             dbId: node.dbId,
             database: node.database,
             env: node.env,
+            envLabel: node.envLabel,
             instanceLabel: node.instanceLabel,
             table: table.name,
             info: table,
@@ -3736,6 +3844,7 @@ function dwCreateStore(translate) {
           dbId: node.dbId,
           database: node.database,
           env: node.env,
+          envLabel: node.envLabel,
           instanceLabel: node.instanceLabel,
           table: node.table,
         }))
@@ -3785,6 +3894,7 @@ function dwCreateStore(translate) {
               dbId: entry.id,
               database: entry.name,
               env: environment.env,
+              envLabel: environment.label,
               instanceLabel: instance.label,
               configured: entry.discovered !== true,
               remembered: entry.remembered === true,
@@ -3862,7 +3972,8 @@ function dwCreateStore(translate) {
         kind: 'sql',
         title: node.database,
         env: node.env ?? '',
-        subtitle: [node.env, node.instanceLabel].filter((part) => typeof part === 'string' && part !== '').join(' · '),
+        envLabel: node.envLabel ?? '',
+        subtitle: dwConsoleSubtitle(node.envLabel, node.env, node.instanceLabel),
         dbId: node.dbId,
         database: node.database,
         instanceLabel: node.instanceLabel ?? '',
@@ -3917,7 +4028,8 @@ function dwCreateStore(translate) {
         kind: 'sql',
         title: String(node.table),
         env: node.env ?? '',
-        subtitle: [node.env, node.instanceLabel].filter((part) => typeof part === 'string' && part !== '').join(' · '),
+        envLabel: node.envLabel ?? '',
+        subtitle: dwConsoleSubtitle(node.envLabel, node.env, node.instanceLabel),
         dbId: node.dbId,
         database: node.database,
         instanceLabel: node.instanceLabel ?? '',
@@ -3956,7 +4068,8 @@ function dwCreateStore(translate) {
         kind: 'sql',
         title,
         env: input.env ?? '',
-        subtitle: [input.env, input.instanceLabel].filter((part) => typeof part === 'string' && part !== '').join(' · '),
+        envLabel: input.envLabel ?? '',
+        subtitle: dwConsoleSubtitle(input.envLabel, input.env, input.instanceLabel),
         dbId: input.dbId,
         database: input.database ?? '',
         instanceLabel: input.instanceLabel ?? '',
@@ -4284,6 +4397,9 @@ function dwBuildTree(state, tr, mode = 'databases') {
           dbId: database.id,
           database: database.name,
           env: environment.env,
+          // 环境键可能是 `manual:<id>`（手动添加的环境把它哈希成键），标签上要的是
+          // 用户起的名字，所以两个都带上：键用来查目标，名字用来显示。
+          envLabel: environment.label,
           instanceLabel: instance.label,
           configured: database.discovered !== true,
           remembered: database.remembered === true,
@@ -5273,6 +5389,7 @@ function dwFindDatabaseTarget(environments, database, env) {
             dbId: entry.id,
             database: entry.name,
             env: environment.env,
+            envLabel: String(environment.label ?? environment.env ?? ''),
             instanceLabel: instance.label ?? '',
             configured: entry.discovered !== true,
           },
@@ -5658,12 +5775,17 @@ function DwTabs({ store, state, tr, onFavorite }) {
   return h(React.Fragment, null, [
     h('div', { key: 'tabs', className: 'dw-tabs', role: 'tablist' }, state.tabs.map((tab) => {
       const active = tab.id === state.activeTab
+      // 环境名要的是宿主给的名字，不是内部键：手动添加的环境键是 `manual:<id>`。
+      const envName = dwTabEnvironmentName(state, tab)
+      // 每个环境一种颜色，同一个环境每次打开都同色，跨环境扫一眼就能分开。
+      const tone = dwEnvironmentTone(state, tab.env)
       return h('div', {
         key: tab.id,
         role: 'tab',
         'aria-selected': active,
         className: `dw-tab${active ? ' dw-tab-active' : ''}`,
-        title: tab.subtitle ?? tab.title,
+        style: tone === '' ? undefined : { '--dw-tab-accent': tone },
+        title: dwTabSubtitle(state, tab) || tab.title,
         onClick: () => store.setActiveTab(tab.id),
         onContextMenu: (event) => {
           event.preventDefault()
@@ -5687,10 +5809,12 @@ function DwTabs({ store, state, tr, onFavorite }) {
         },
       }, [
         h(DwIcon, { key: 'ic', name: 'database', size: 12 }),
-        h('span', { key: 'lb', className: 'dw-tab-label' }, tab.title),
-        // Several environments can hold a schema of the same name, so the tab says
-        // which one it is; the full text stays in the tooltip.
-        tab.env !== '' ? h('span', { key: 'env', className: 'dw-badge', style: { marginLeft: 2 } }, tab.env) : null,
+        // 环境在上、对象在下：同一张表在 dev1 和 pims-prod 各有一个标签时，
+        // 竖排的两行比挤在一行里的一串字更容易一眼认出来；完整信息仍在 tooltip。
+        h('span', { key: 'text', className: 'dw-tab-text' }, [
+          envName === '' ? null : h('span', { key: 'env', className: 'dw-tab-env' }, envName),
+          h('span', { key: 'lb', className: 'dw-tab-label' }, tab.title),
+        ]),
         h('button', {
           key: 'cl',
           type: 'button',
@@ -5854,7 +5978,7 @@ const DW_UNDO_GROUP_MS = 600
 /** Snapshots one console keeps before the oldest is dropped. */
 const DW_UNDO_LIMIT = 200
 
-function DwEditor({ store, tab, tr, onRun, height, schema, favorites, onOpenTable, resolveTable }) {
+function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onOpenTable, resolveTable }) {
   const value = tab.sql ?? ''
   const lines = useMemo(() => value.split('\n').length, [value])
   const favoriteList = Array.isArray(favorites) ? favorites : []
@@ -6233,7 +6357,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites, onOpenTabl
 
   const bar = h('div', { key: 'bar', className: 'dw-editor-bar' }, [
     h('span', { key: 'db', style: { color: 'var(--dsw-alias-label-primary)', fontWeight: 600 } }, tab.database),
-    h('span', { key: 'env' }, tab.subtitle ?? ''),
+    h('span', { key: 'env' }, dwTabSubtitle(state, tab)),
     h('span', { key: 'sp', className: 'dw-spacer' }),
     h('button', {
       key: 'format',
@@ -8166,6 +8290,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
             h(DwEditor, {
               key: 'editor',
               store,
+              state,
               tab: activeTab,
               tr,
               height: editorHeight,

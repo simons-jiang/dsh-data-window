@@ -129,12 +129,17 @@ function DwTabs({ store, state, tr, onFavorite }) {
   return h(React.Fragment, null, [
     h('div', { key: 'tabs', className: 'dw-tabs', role: 'tablist' }, state.tabs.map((tab) => {
       const active = tab.id === state.activeTab
+      // 环境名要的是宿主给的名字，不是内部键：手动添加的环境键是 `manual:<id>`。
+      const envName = dwTabEnvironmentName(state, tab)
+      // 每个环境一种颜色，同一个环境每次打开都同色，跨环境扫一眼就能分开。
+      const tone = dwEnvironmentTone(state, tab.env)
       return h('div', {
         key: tab.id,
         role: 'tab',
         'aria-selected': active,
         className: `dw-tab${active ? ' dw-tab-active' : ''}`,
-        title: tab.subtitle ?? tab.title,
+        style: tone === '' ? undefined : { '--dw-tab-accent': tone },
+        title: dwTabSubtitle(state, tab) || tab.title,
         onClick: () => store.setActiveTab(tab.id),
         onContextMenu: (event) => {
           event.preventDefault()
@@ -158,10 +163,12 @@ function DwTabs({ store, state, tr, onFavorite }) {
         },
       }, [
         h(DwIcon, { key: 'ic', name: 'database', size: 12 }),
-        h('span', { key: 'lb', className: 'dw-tab-label' }, tab.title),
-        // Several environments can hold a schema of the same name, so the tab says
-        // which one it is; the full text stays in the tooltip.
-        tab.env !== '' ? h('span', { key: 'env', className: 'dw-badge', style: { marginLeft: 2 } }, tab.env) : null,
+        // 环境在上、对象在下：同一张表在 dev1 和 pims-prod 各有一个标签时，
+        // 竖排的两行比挤在一行里的一串字更容易一眼认出来；完整信息仍在 tooltip。
+        h('span', { key: 'text', className: 'dw-tab-text' }, [
+          envName === '' ? null : h('span', { key: 'env', className: 'dw-tab-env' }, envName),
+          h('span', { key: 'lb', className: 'dw-tab-label' }, tab.title),
+        ]),
         h('button', {
           key: 'cl',
           type: 'button',
@@ -325,7 +332,7 @@ const DW_UNDO_GROUP_MS = 600
 /** Snapshots one console keeps before the oldest is dropped. */
 const DW_UNDO_LIMIT = 200
 
-function DwEditor({ store, tab, tr, onRun, height, schema, favorites, onOpenTable, resolveTable }) {
+function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onOpenTable, resolveTable }) {
   const value = tab.sql ?? ''
   const lines = useMemo(() => value.split('\n').length, [value])
   const favoriteList = Array.isArray(favorites) ? favorites : []
@@ -704,7 +711,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites, onOpenTabl
 
   const bar = h('div', { key: 'bar', className: 'dw-editor-bar' }, [
     h('span', { key: 'db', style: { color: 'var(--dsw-alias-label-primary)', fontWeight: 600 } }, tab.database),
-    h('span', { key: 'env' }, tab.subtitle ?? ''),
+    h('span', { key: 'env' }, dwTabSubtitle(state, tab)),
     h('span', { key: 'sp', className: 'dw-spacer' }),
     h('button', {
       key: 'format',

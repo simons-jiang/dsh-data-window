@@ -47,6 +47,9 @@ function dwBuildTree(state, tr, mode = 'databases') {
           dbId: database.id,
           database: database.name,
           env: environment.env,
+          // 环境键可能是 `manual:<id>`（手动添加的环境把它哈希成键），标签上要的是
+          // 用户起的名字，所以两个都带上：键用来查目标，名字用来显示。
+          envLabel: environment.label,
           instanceLabel: instance.label,
           configured: database.discovered !== true,
           remembered: database.remembered === true,

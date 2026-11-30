@@ -41,6 +41,7 @@ function normalizeTabs(value) {
       id: tab.id,
       title: String(tab.title ?? ''),
       env: String(tab.env ?? ''),
+      envLabel: String(tab.envLabel ?? ''),
       subtitle: String(tab.subtitle ?? ''),
       dbId: tab.dbId,
       database: String(tab.database ?? ''),

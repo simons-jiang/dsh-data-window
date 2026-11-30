@@ -58,6 +58,7 @@ function dwFindDatabaseTarget(environments, database, env) {
             dbId: entry.id,
             database: entry.name,
             env: environment.env,
+            envLabel: String(environment.label ?? environment.env ?? ''),
             instanceLabel: instance.label ?? '',
             configured: entry.discovered !== true,
           },

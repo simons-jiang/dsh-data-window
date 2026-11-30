@@ -693,6 +693,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
             h(DwEditor, {
               key: 'editor',
               store,
+              state,
               tab: activeTab,
               tr,
               height: editorHeight,

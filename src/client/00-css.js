@@ -363,7 +363,7 @@ const DW_CSS = `
 .dw-tabs {
   display: flex;
   align-items: stretch;
-  height: 33px;
+  height: 46px;
   flex: 0 0 auto;
   overflow-x: auto;
   overflow-y: hidden;
@@ -371,11 +371,14 @@ const DW_CSS = `
   background: var(--dsw-alias-bg-layer-1, #22242a);
   scrollbar-width: thin;
 }
+/* 两行一个标签：上面环境、下面对象，顶边那 2px 是环境色（--dw-tab-accent
+   由标签内联给出；没有环境的工作台退回中性的品牌色）。 */
 .dw-tab {
+  --dw-tab-accent: var(--dsw-alias-brand-primary, #4b8bf5);
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 8px 0 10px;
+  padding: 2px 6px 0 10px;
   border: none;
   border-right: 1px solid var(--dsw-alias-border-l1, #2c2f36);
   background: transparent;
@@ -384,14 +387,36 @@ const DW_CSS = `
   font-size: 12px;
   white-space: nowrap;
   max-width: 220px;
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--dw-tab-accent) 42%, transparent);
 }
 .dw-tab:hover { background: var(--dsw-alias-bg-overlay, #2b2f37); color: var(--dsw-alias-label-primary, #e6e8ec); }
 .dw-tab-active {
   color: var(--dsw-alias-label-primary, #e6e8ec);
-  background: var(--dsw-alias-bg-base, #1b1d21);
-  box-shadow: inset 0 2px 0 var(--dsw-alias-brand-primary, #4b8bf5);
+  background: color-mix(in srgb, var(--dw-tab-accent) 12%, var(--dsw-alias-bg-base, #1b1d21));
+  box-shadow: inset 0 2px 0 var(--dw-tab-accent);
 }
-.dw-tab-label { overflow: hidden; text-overflow: ellipsis; }
+.dw-tab-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+}
+.dw-tab-env {
+  overflow: hidden;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 11px;
+  letter-spacing: .02em;
+  color: var(--dw-tab-accent);
+  text-overflow: ellipsis;
+}
+.dw-tab-label {
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+}
 .dw-tab-close {
   width: 15px;
   height: 15px;
