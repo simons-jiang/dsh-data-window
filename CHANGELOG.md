@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.8] — 2026-11-30
+
+### Changed
+
+- The row-count button asks the table directly instead of wrapping the statement:
+  `SELECT COUNT(*) AS total FROM message_record` in place of
+  `SELECT COUNT(*) AS total FROM (SELECT * FROM message_record) AS dw_count`, so the
+  total no longer depends on the optimizer deciding to merge the derived table. The
+  wrapper stays where the select list is what decides how many rows come out —
+  `DISTINCT`, an aggregate of its own, `GROUP BY`/`HAVING`, a top-level `UNION`, a
+  CTE, or an aggregate subquery in the select list — because counting the table there
+  would answer a different question. The run log shows which statement ran.
+
+### Fixed
+
+- Paging logs the statement it sends. Pressing 下一页 used to add only
+  `第 2 页 · 100 行`; the console history now carries the `LIMIT … OFFSET …` statement
+  above each page the way it already did for the first one, so a page can be read back
+  and re-run as it was executed.
+
 ## [0.1.7] — 2026-11-30
 
 ### Fixed
