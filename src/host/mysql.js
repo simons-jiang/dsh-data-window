@@ -241,6 +241,119 @@ export function withRowLimit(statement, limit) {
   return `${trimmed} LIMIT ${limit}`
 }
 
+/**
+ * 顶层（括号外、引号与注释外）的单词及其位置。
+ *
+ * 统计语句的改写要看 `FROM`、`DISTINCT`、`GROUP` 这些**关键字**，而字符串、
+ * 注释、子查询里的同名单词不算数：`WHERE note = 'from'` 不能被当成子句起点。
+ */
+function topLevelWords(text) {
+  const words = []
+  let depth = 0
+  let quote = ''
+  let lineComment = false
+  let blockComment = false
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    const next = text[index + 1]
+    if (lineComment) {
+      if (char === '\n') lineComment = false
+      continue
+    }
+    if (blockComment) {
+      if (char === '*' && next === '/') {
+        blockComment = false
+        index += 1
+      }
+      continue
+    }
+    if (quote !== '') {
+      if (char === '\\') {
+        index += 1
+        continue
+      }
+      if (char === quote) {
+        if (next === quote) {
+          index += 1
+          continue
+        }
+        quote = ''
+      }
+      continue
+    }
+    if (char === '-' && next === '-') {
+      lineComment = true
+      index += 1
+      continue
+    }
+    if (char === '#') {
+      lineComment = true
+      continue
+    }
+    if (char === '/' && next === '*') {
+      blockComment = true
+      index += 1
+      continue
+    }
+    if (char === '\'' || char === '"' || char === '`') {
+      quote = char
+      continue
+    }
+    if (char === '(') {
+      depth += 1
+      continue
+    }
+    if (char === ')') {
+      depth = Math.max(0, depth - 1)
+      continue
+    }
+    if (depth !== 0 || !/[A-Za-z_$]/.test(char)) continue
+    let end = index + 1
+    while (end < text.length && /[A-Za-z0-9_$]/.test(text[end])) end += 1
+    words.push({ word: text.slice(index, end).toLowerCase(), start: index, end })
+    index = end - 1
+  }
+  return words
+}
+
+/**
+ * 让结果只剩一行的聚合函数。
+ *
+ * `SELECT COUNT(*) FROM t` 本身只有一行，外面再包派生表数出来的是 1；这类语句
+ * 必须保留派生表。标量函数（`SUBSTR`、`DATE_FORMAT`）不改变行数，不在列。
+ */
+const ONE_ROW_AGGREGATE = /\b(count|sum|avg|min|max|group_concat|json_arrayagg|json_objectagg|bit_and|bit_or|bit_xor|std|stddev|stddev_pop|stddev_samp|var_pop|var_samp|variance)\s*\(/i
+
+/**
+ * 同一个总数，改成直接问基表。
+ *
+ * `SELECT COUNT(*) FROM (SELECT * FROM t) AS dw_count` 会把每一行的所有列物化
+ * 一遍：38 万行的宽表要几秒，还要一张临时表；`SELECT COUNT(*) FROM t` 只读最小的
+ * 那个索引，毫秒级。改写只在**结果行数不会被 SELECT 列表改变**时成立：没有
+ * `DISTINCT`、没有聚合、没有 `GROUP BY`/`HAVING`、没有 `UNION`，并且有一个顶层
+ * `FROM` 可以保留。`ORDER BY`、`LIMIT` 这些不改变行数的尾部子句直接切掉。
+ *
+ * 不满足时返回 null，调用方照旧去数派生表——宁可慢，不能数错。
+ */
+export function buildCountStatement(statement) {
+  const text = String(statement ?? '').trim()
+  if (text === '') return null
+  const words = topLevelWords(text)
+  if (words.length === 0 || words[0].word !== 'select') return null
+  if (words.some(({ word }) => word === 'union' || word === 'group' || word === 'having')) return null
+  const fromAt = words.findIndex(({ word }, index) => index > 0 && word === 'from')
+  if (fromAt < 0) return null
+  const selectList = text.slice(words[0].end, words[fromAt].start)
+  if (/\bdistinct\b/i.test(selectList)) return null
+  if (ONE_ROW_AGGREGATE.test(selectList)) return null
+  // 尾巴从 FROM 起照抄，遇到不改变行数的子句就切：留着它们只是让服务器多排序。
+  const tail = new Set(['order', 'limit', 'offset', 'into', 'for', 'lock', 'window', 'procedure'])
+  const stop = words.slice(fromAt + 1).find(({ word }) => tail.has(word))
+  const from = text.slice(words[fromAt].start, stop === undefined ? text.length : stop.start).trim()
+  if (from === '' || from.toLowerCase() === 'from') return null
+  return `SELECT COUNT(*) AS total ${from}`
+}
+
 /** One value a result cell may carry; MySQL can return types JSON cannot. */
 function cellValue(value) {
   if (value === null || value === undefined) return null
@@ -631,7 +744,7 @@ export class DataGateway {
       error.code = 'count-unsupported'
       throw error
     }
-    const result = await this.run(id, `SELECT COUNT(*) AS total FROM (${normalized}) AS dw_count`, { limit: 1 })
+    const result = await this.run(id, buildCountStatement(normalized) ?? `SELECT COUNT(*) AS total FROM (${normalized}) AS dw_count`, { limit: 1 })
     return {
       total: Number(result.rows?.[0]?.[0] ?? 0),
       elapsedMs: result.elapsedMs,
