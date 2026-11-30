@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- A modified click (`⌘` on macOS, `Ctrl` elsewhere) on a table name in the editor
+  reveals that table in the explorer — expanding its database and scrolling the row
+  into view — and opens its create statement *at the pointer*, not in the middle of
+  the window. A `schema.table` name resolves in the database it names; only words
+  the window knows as tables react, so columns, aliases and keywords keep the
+  ordinary click.
+
 ### Added
 
 - The SQL console has its own undo history, driven by `⌘Z` / `Ctrl+Z`, `⇧⌘Z` /
@@ -22,6 +29,11 @@
   explains what a terse column name means. The card is drawn by the window (a
   native tooltip is delayed, unstyled and clipped by the grid) and is portalled, so
   it is readable over the header row.
+
+- The AI optimizer's two panes are both formatted the way the console formats a
+  statement. A model answers with one long line, and a one-line column beside another
+  one-line column hides every difference the diff is meant to show; the copy button
+  hands over the same formatted text that is on screen.
 
 ### Changed
 

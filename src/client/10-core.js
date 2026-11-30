@@ -1042,6 +1042,56 @@ function dwCreateStore(translate) {
     },
 
     /**
+     * Reveal one table in the resource tree.
+     *
+     * The editor can name a table the tree has never expanded, so this walks
+     * environment → instance → database, opens each level, loads the table list
+     * when this database was never opened, and selects the row that matches.
+     * Selection is what the tree highlight and the DDL shortcut read.
+     *
+     * @param {{ dbId?: string, env?: string, database?: string, table: string }} reference
+     * @returns the table node, or null when the tree has no such table.
+     */
+    async revealTable(reference) {
+      const wanted = String(reference?.table ?? '').toLowerCase()
+      if (wanted === '') return null
+      const dbId = String(reference?.dbId ?? '')
+      const env = String(reference?.env ?? '')
+      const database = String(reference?.database ?? '').toLowerCase()
+      for (const environment of state.environments ?? []) {
+        if (env !== '' && environment.env !== env) continue
+        for (const instance of environment.instances ?? []) {
+          for (const entry of instance.databases ?? []) {
+            if (dbId !== '' && entry.id !== dbId) continue
+            if (dbId === '' && String(entry.name).toLowerCase() !== database) continue
+            const databaseNode = {
+              key: dwNodeKey('db', entry.id),
+              kind: 'database',
+              label: entry.name,
+              detail: '',
+              dbId: entry.id,
+              database: entry.name,
+              env: environment.env,
+              instanceLabel: instance.label,
+              configured: entry.discovered !== true,
+              remembered: entry.remembered === true,
+            }
+            // Expanding is what makes the row exist: the tree renders only open
+            // levels, so a selected node in a collapsed branch would be invisible.
+            store.expand(dwNodeKey('env', environment.env), dwNodeKey('inst', instance.id), databaseNode.key)
+            await store.ensureChildren(databaseNode)
+            const children = state.children.get(databaseNode.key) ?? []
+            const node = children.find((child) => String(child.table ?? '').toLowerCase() === wanted)
+            if (node === undefined) continue
+            store.select(node)
+            return node
+          }
+        }
+      }
+      return null
+    },
+
+    /**
      * Load the table/column map the editor completes against.
      *
      * Failure is silent: suggestions degrade to keywords instead of turning a

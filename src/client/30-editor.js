@@ -226,7 +226,14 @@ function DwDragHandle({ value, onChange, min, max, invert, title, onStart, onCom
 function dwSqlHighlight(text, keyPrefix = 'sql') {
   return dwSqlLex(text).map((token, index) => (token.type === 'space'
     ? token.value
-    : h('span', { key: `${keyPrefix}-${index}`, className: `dw-tok-${token.type}` }, token.value)))
+    : h('span', {
+      key: `${keyPrefix}-${index}`,
+      className: `dw-tok-${token.type}`,
+      // The offsets are what a modified click reads: it asks the paint layer which
+      // word sits under the pointer instead of measuring text by hand.
+      'data-start': token.start,
+      'data-end': token.end,
+    }, token.value)))
 }
 
 /** Caret position inside the textarea, measured with an in-place mirror. */
@@ -262,6 +269,55 @@ function dwCaretPoint(area, text, caret) {
   return { left, top }
 }
 
+/**
+ * The highlighted token under one viewport point.
+ *
+ * The textarea owns the pointer and its text never reaches the DOM, so the word
+ * under the cursor is read from the paint layer instead: for exactly one
+ * synchronous probe the textarea steps out of the hit test and the highlight
+ * `<pre>` steps in, then both are restored.
+ */
+function dwTokenAtPoint(area, pre, x, y) {
+  if (area === null || area === undefined || pre === null || pre === undefined) return null
+  if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') return null
+  const areaPointer = area.style.pointerEvents
+  const prePointer = pre.style.pointerEvents
+  let hit = null
+  try {
+    area.style.pointerEvents = 'none'
+    pre.style.pointerEvents = 'auto'
+    hit = document.elementFromPoint(x, y)
+  } finally {
+    area.style.pointerEvents = areaPointer
+    pre.style.pointerEvents = prePointer
+  }
+  if (hit === null || typeof hit.closest !== 'function') return null
+  const span = hit.closest('.dw-code-highlight span[data-start]')
+  if (span === null) return null
+  return {
+    text: span.textContent ?? '',
+    start: Number(span.getAttribute('data-start')),
+    end: Number(span.getAttribute('data-end')),
+  }
+}
+
+/**
+ * What one clicked token names, when it could name a table.
+ *
+ * `schema.table` splits into its two parts; a bare word is looked up in the
+ * console's own database. Punctuation, strings, numbers and the literals never
+ * resolve, so a modified click on anything else keeps its normal behaviour.
+ */
+function dwTableReferenceAt(text, token) {
+  if (token === null || token === undefined) return null
+  const word = String(token.text ?? '').trim()
+  if (word === '' || /^`?[\w$]+`?$/.test(word) !== true) return null
+  if (/^(?:null|true|false)$/i.test(word)) return null
+  const before = String(text ?? '').slice(0, Math.max(0, Number(token.start) || 0))
+  const qualifier = /`?([\w$]+)`?\s*\.\s*$/.exec(before)
+  return { table: word.replace(/`/g, ''), database: qualifier === null ? '' : qualifier[1] }
+}
+
 /** The SQL editor: highlighted text, completion and one-keystroke formatting. */
 /** How long two keystrokes still belong to one undo step. */
 const DW_UNDO_GROUP_MS = 600
@@ -269,7 +325,7 @@ const DW_UNDO_GROUP_MS = 600
 /** Snapshots one console keeps before the oldest is dropped. */
 const DW_UNDO_LIMIT = 200
 
-function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
+function DwEditor({ store, tab, tr, onRun, height, schema, favorites, onOpenTable, resolveTable }) {
   const value = tab.sql ?? ''
   const lines = useMemo(() => value.split('\n').length, [value])
   const favoriteList = Array.isArray(favorites) ? favorites : []
@@ -486,6 +542,33 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
       const position = Math.max(0, Math.min(snapshot.caret, node.value.length))
       node.setSelectionRange(position, position)
     })
+  }
+
+  /**
+   * Reveal the table under a modified click, and open its create statement there.
+   *
+   * Only a word the console already knows as a table counts: the schema map is the
+   * one completion reads, so a column, an alias or a keyword keeps the ordinary
+   * selection behaviour of a click.
+   */
+  const openTableAt = (event) => {
+    if (event.button !== 0) return
+    if (event.metaKey !== true && event.ctrlKey !== true) return
+    const area = areaRef.current
+    if (area === null) return
+    const pre = area.parentElement?.querySelector('.dw-code-highlight') ?? null
+    const reference = dwTableReferenceAt(value, dwTokenAtPoint(area, pre, event.clientX, event.clientY))
+    if (reference === null) return
+    // The panel decides what counts as a table: it can see this console's schema and
+    // the tables the tree already holds for a database the statement names.
+    const resolved = typeof resolveTable === 'function' ? resolveTable(reference) : null
+    if (resolved === null) return
+    event.preventDefault()
+    setCompletion(null)
+    setMention(null)
+    if (typeof onOpenTable === 'function') {
+      onOpenTable(resolved, { x: event.clientX, y: event.clientY })
+    }
   }
 
   const runStatement = () => {
@@ -709,6 +792,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
             setMention(null)
             refreshCompletion(event.target.value, event.target.selectionStart)
           },
+          onMouseDown: openTableAt,
           onContextMenu: (event) => {
             event.preventDefault()
             setMention(null)
@@ -881,7 +965,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
 }
 
 /** The create statement as a dialog: copy it and close, no work tab involved. */
-function DwDdlDialog({ node, tr, store, onClose }) {
+function DwDdlDialog({ node, tr, store, anchor, onClose }) {
   const allTables = node.kind === 'database'
   const [phase, setPhase] = useState('loading')
   const [ddl, setDdl] = useState('')
@@ -987,6 +1071,7 @@ function DwDdlDialog({ node, tr, store, onClose }) {
     onClose,
     className: 'dw-ddl-dialog',
     label: tr(allTables ? 'menuDdlAll' : 'menuDdl'),
+    anchor,
   }, [
     h('div', { key: 'title', className: 'dw-modal-title' }, [
       h(DwIcon, { key: 'i', name: 'ddl', size: 13 }),

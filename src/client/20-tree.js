@@ -163,6 +163,17 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
     [state.root, state.treeTab, state.environments, state.expanded, state.children, state.loadState, state.filter, state.favorites, state.favoritesError],
   )
 
+  // The editor can select a table the tree has scrolled away from (Cmd-click on a
+  // name), so a selection always brings its row back into view. `nearest` leaves a
+  // row that is already visible exactly where it is.
+  useEffect(() => {
+    if (state.selected === '') return
+    const doc = globalThis.document
+    const row = doc?.querySelector?.('.dw-node-selected')
+    if (row === null || row === undefined || typeof row.scrollIntoView !== 'function') return
+    row.scrollIntoView({ block: 'nearest' })
+  }, [state.selected, state.expanded])
+
   // A row click only selects: expanding belongs to the twisty (and to double-click
   // for the kinds whose whole purpose is to be opened).
   const activate = (row) => {

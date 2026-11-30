@@ -50,7 +50,8 @@ double-click on the divider restores its default width.
 - **AI SQL optimization from the editor** — the editor's own context menu keeps
   undo/redo/cut/copy/paste/select-all and adds “AI optimize SQL”: the selection (or
   the whole statement) goes to the model configured in settings, and the suggestion
-  opens in a dialog with a copy button. Nothing is executed or written back.
+  opens in a dialog with a copy button. Both sides are formatted the way the console
+  formats a statement, so the diff lines up. Nothing is executed or written back.
 - **Refresh structure** — right-click a connection, database or table to re-read
   its structure (databases, tables or columns) without reloading the panel; an open
   DDL view for that table. Metadata only, never a write.
@@ -81,6 +82,10 @@ double-click on the divider restores its default width.
   digits, a `DATE` reads `2026-10-26` — each header names the type its table
   declares, `varchar(32)` and `decimal(13,2)` included, and hovering it opens a card
   with the column's own comment.
+- **Jump from SQL to the tree** — `⌘`/`Ctrl` + click a table name in the editor:
+  the explorer expands to that table, selects it, and its create statement opens
+  right at the pointer. Qualified names (`schema.table`) resolve in the database
+  they name; clicking a column, an alias or a keyword behaves as usual.
 - **Dialogs that stay on top and close with Escape** — every dialog (DDL, AI
   optimizer, cell detail, connection forms) is portalled to the page body, so a
   window another plugin docks below the editor cannot cover its buttons; Escape

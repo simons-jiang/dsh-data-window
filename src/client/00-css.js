@@ -972,6 +972,13 @@ const DW_CSS = `
   border-top: 1px solid var(--dsw-alias-border-l1, #31353d);
 }
 /*
+ * An anchored dialog hangs from the click that opened it (Cmd-click on a table
+ * name in the editor): the sheet stops centring and the card places itself.
+ */
+.dw-modal-anchored { align-items: flex-start; justify-content: flex-start; padding: 0; }
+.dw-modal-anchored .dw-modal-card { position: absolute; }
+
+/*
  * A dialog's footer button is the host's confirm-dialog button: 36px tall on a
  * 12px radius, a ghost secondary and a filled primary carrying the inverted ink.
  * Everything else in the window stays compact, but a dialog is the one place the

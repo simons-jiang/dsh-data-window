@@ -1670,6 +1670,13 @@ const DW_CSS = `
   border-top: 1px solid var(--dsw-alias-border-l1, #31353d);
 }
 /*
+ * An anchored dialog hangs from the click that opened it (Cmd-click on a table
+ * name in the editor): the sheet stops centring and the card places itself.
+ */
+.dw-modal-anchored { align-items: flex-start; justify-content: flex-start; padding: 0; }
+.dw-modal-anchored .dw-modal-card { position: absolute; }
+
+/*
  * A dialog's footer button is the host's confirm-dialog button: 36px tall on a
  * 12px radius, a ghost secondary and a filled primary carrying the inverted ink.
  * Everything else in the window stays compact, but a dialog is the one place the
@@ -2590,6 +2597,28 @@ function dwInstallBridge(deps) {
  *     and a dialog that is mid-save refuses to close at all.
  */
 
+/** The width an anchored card prefers, before the window shrinks it. */
+const DW_ANCHORED_WIDTH = 900
+
+/**
+ * Where an anchored card goes: just below-right of the pointer, pulled back inside
+ * the window on either edge, and short enough that its footer stays on screen.
+ */
+function dwAnchorStyle(anchor) {
+  const viewportWidth = Number(globalThis.innerWidth ?? 1200)
+  const viewportHeight = Number(globalThis.innerHeight ?? 800)
+  const width = Math.min(DW_ANCHORED_WIDTH, Math.max(320, viewportWidth - 24))
+  const left = Math.max(12, Math.min(Number(anchor.x) + 6, viewportWidth - width - 12))
+  const top = Math.max(12, Math.min(Number(anchor.y) + 6, viewportHeight - 180))
+  return {
+    position: 'absolute',
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    maxHeight: `${Math.max(240, viewportHeight - top - 12)}px`,
+  }
+}
+
 /** Dialog ids in opening order; only the last one answers Escape. */
 const dwModalStack = []
 
@@ -2618,9 +2647,11 @@ function dwPortal(node) {
  * @param {() => void} props.onClose called by Escape, the backdrop, or a footer button.
  * @param {boolean} [props.busy] while true, Escape and the backdrop do nothing.
  * @param {string} [props.className] extra class on the card, such as `dw-ddl-dialog`.
+ * @param {{x: number, y: number}} [props.anchor] point the card hangs from instead of
+ *   centring — a dialog opened *from* a click belongs where the click happened.
  * @param {string} [props.label] accessible name of the dialog.
  */
-function DwModal({ onClose, busy = false, className = undefined, label = undefined, children }) {
+function DwModal({ onClose, busy = false, className = undefined, label = undefined, anchor = null, children }) {
   // The palette comes from the code workspace (05-theme.js); the sheet lives
   // outside the panel, so it has to carry the same attribute itself.
   const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
@@ -2652,17 +2683,19 @@ function DwModal({ onClose, busy = false, className = undefined, label = undefin
   }, [])
 
   const cardClass = className === undefined ? 'dw-modal-card' : `dw-modal-card ${className}`
+  const anchored = anchor !== null && anchor !== undefined && Number.isFinite(Number(anchor.x)) && Number.isFinite(Number(anchor.y))
   const card = h('div', {
     key: 'card',
     className: cardClass,
     role: 'dialog',
     'aria-modal': 'true',
     ...(label === undefined ? {} : { 'aria-label': label }),
+    ...(anchored ? { style: dwAnchorStyle(anchor) } : {}),
     onClick: (event) => event.stopPropagation(),
   }, children)
 
   const sheet = h('div', {
-    className: 'dw-modal',
+    className: anchored ? 'dw-modal dw-modal-anchored' : 'dw-modal',
     'data-dsh-theme': themeId === '' ? undefined : themeId,
     onClick: (event) => {
       // Only the backdrop closes: a click that bubbled out of the card is stopped
@@ -3722,6 +3755,56 @@ function dwCreateStore(translate) {
     },
 
     /**
+     * Reveal one table in the resource tree.
+     *
+     * The editor can name a table the tree has never expanded, so this walks
+     * environment → instance → database, opens each level, loads the table list
+     * when this database was never opened, and selects the row that matches.
+     * Selection is what the tree highlight and the DDL shortcut read.
+     *
+     * @param {{ dbId?: string, env?: string, database?: string, table: string }} reference
+     * @returns the table node, or null when the tree has no such table.
+     */
+    async revealTable(reference) {
+      const wanted = String(reference?.table ?? '').toLowerCase()
+      if (wanted === '') return null
+      const dbId = String(reference?.dbId ?? '')
+      const env = String(reference?.env ?? '')
+      const database = String(reference?.database ?? '').toLowerCase()
+      for (const environment of state.environments ?? []) {
+        if (env !== '' && environment.env !== env) continue
+        for (const instance of environment.instances ?? []) {
+          for (const entry of instance.databases ?? []) {
+            if (dbId !== '' && entry.id !== dbId) continue
+            if (dbId === '' && String(entry.name).toLowerCase() !== database) continue
+            const databaseNode = {
+              key: dwNodeKey('db', entry.id),
+              kind: 'database',
+              label: entry.name,
+              detail: '',
+              dbId: entry.id,
+              database: entry.name,
+              env: environment.env,
+              instanceLabel: instance.label,
+              configured: entry.discovered !== true,
+              remembered: entry.remembered === true,
+            }
+            // Expanding is what makes the row exist: the tree renders only open
+            // levels, so a selected node in a collapsed branch would be invisible.
+            store.expand(dwNodeKey('env', environment.env), dwNodeKey('inst', instance.id), databaseNode.key)
+            await store.ensureChildren(databaseNode)
+            const children = state.children.get(databaseNode.key) ?? []
+            const node = children.find((child) => String(child.table ?? '').toLowerCase() === wanted)
+            if (node === undefined) continue
+            store.select(node)
+            return node
+          }
+        }
+      }
+      return null
+    },
+
+    /**
      * Load the table/column map the editor completes against.
      *
      * Failure is silent: suggestions degrade to keywords instead of turning a
@@ -4316,6 +4399,17 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
     () => dwVisibleRows(state, tr),
     [state.root, state.treeTab, state.environments, state.expanded, state.children, state.loadState, state.filter, state.favorites, state.favoritesError],
   )
+
+  // The editor can select a table the tree has scrolled away from (Cmd-click on a
+  // name), so a selection always brings its row back into view. `nearest` leaves a
+  // row that is already visible exactly where it is.
+  useEffect(() => {
+    if (state.selected === '') return
+    const doc = globalThis.document
+    const row = doc?.querySelector?.('.dw-node-selected')
+    if (row === null || row === undefined || typeof row.scrollIntoView !== 'function') return
+    row.scrollIntoView({ block: 'nearest' })
+  }, [state.selected, state.expanded])
 
   // A row click only selects: expanding belongs to the twisty (and to double-click
   // for the kinds whose whole purpose is to be opened).
@@ -5661,7 +5755,14 @@ function DwDragHandle({ value, onChange, min, max, invert, title, onStart, onCom
 function dwSqlHighlight(text, keyPrefix = 'sql') {
   return dwSqlLex(text).map((token, index) => (token.type === 'space'
     ? token.value
-    : h('span', { key: `${keyPrefix}-${index}`, className: `dw-tok-${token.type}` }, token.value)))
+    : h('span', {
+      key: `${keyPrefix}-${index}`,
+      className: `dw-tok-${token.type}`,
+      // The offsets are what a modified click reads: it asks the paint layer which
+      // word sits under the pointer instead of measuring text by hand.
+      'data-start': token.start,
+      'data-end': token.end,
+    }, token.value)))
 }
 
 /** Caret position inside the textarea, measured with an in-place mirror. */
@@ -5697,6 +5798,55 @@ function dwCaretPoint(area, text, caret) {
   return { left, top }
 }
 
+/**
+ * The highlighted token under one viewport point.
+ *
+ * The textarea owns the pointer and its text never reaches the DOM, so the word
+ * under the cursor is read from the paint layer instead: for exactly one
+ * synchronous probe the textarea steps out of the hit test and the highlight
+ * `<pre>` steps in, then both are restored.
+ */
+function dwTokenAtPoint(area, pre, x, y) {
+  if (area === null || area === undefined || pre === null || pre === undefined) return null
+  if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') return null
+  const areaPointer = area.style.pointerEvents
+  const prePointer = pre.style.pointerEvents
+  let hit = null
+  try {
+    area.style.pointerEvents = 'none'
+    pre.style.pointerEvents = 'auto'
+    hit = document.elementFromPoint(x, y)
+  } finally {
+    area.style.pointerEvents = areaPointer
+    pre.style.pointerEvents = prePointer
+  }
+  if (hit === null || typeof hit.closest !== 'function') return null
+  const span = hit.closest('.dw-code-highlight span[data-start]')
+  if (span === null) return null
+  return {
+    text: span.textContent ?? '',
+    start: Number(span.getAttribute('data-start')),
+    end: Number(span.getAttribute('data-end')),
+  }
+}
+
+/**
+ * What one clicked token names, when it could name a table.
+ *
+ * `schema.table` splits into its two parts; a bare word is looked up in the
+ * console's own database. Punctuation, strings, numbers and the literals never
+ * resolve, so a modified click on anything else keeps its normal behaviour.
+ */
+function dwTableReferenceAt(text, token) {
+  if (token === null || token === undefined) return null
+  const word = String(token.text ?? '').trim()
+  if (word === '' || /^`?[\w$]+`?$/.test(word) !== true) return null
+  if (/^(?:null|true|false)$/i.test(word)) return null
+  const before = String(text ?? '').slice(0, Math.max(0, Number(token.start) || 0))
+  const qualifier = /`?([\w$]+)`?\s*\.\s*$/.exec(before)
+  return { table: word.replace(/`/g, ''), database: qualifier === null ? '' : qualifier[1] }
+}
+
 /** The SQL editor: highlighted text, completion and one-keystroke formatting. */
 /** How long two keystrokes still belong to one undo step. */
 const DW_UNDO_GROUP_MS = 600
@@ -5704,7 +5854,7 @@ const DW_UNDO_GROUP_MS = 600
 /** Snapshots one console keeps before the oldest is dropped. */
 const DW_UNDO_LIMIT = 200
 
-function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
+function DwEditor({ store, tab, tr, onRun, height, schema, favorites, onOpenTable, resolveTable }) {
   const value = tab.sql ?? ''
   const lines = useMemo(() => value.split('\n').length, [value])
   const favoriteList = Array.isArray(favorites) ? favorites : []
@@ -5921,6 +6071,33 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
       const position = Math.max(0, Math.min(snapshot.caret, node.value.length))
       node.setSelectionRange(position, position)
     })
+  }
+
+  /**
+   * Reveal the table under a modified click, and open its create statement there.
+   *
+   * Only a word the console already knows as a table counts: the schema map is the
+   * one completion reads, so a column, an alias or a keyword keeps the ordinary
+   * selection behaviour of a click.
+   */
+  const openTableAt = (event) => {
+    if (event.button !== 0) return
+    if (event.metaKey !== true && event.ctrlKey !== true) return
+    const area = areaRef.current
+    if (area === null) return
+    const pre = area.parentElement?.querySelector('.dw-code-highlight') ?? null
+    const reference = dwTableReferenceAt(value, dwTokenAtPoint(area, pre, event.clientX, event.clientY))
+    if (reference === null) return
+    // The panel decides what counts as a table: it can see this console's schema and
+    // the tables the tree already holds for a database the statement names.
+    const resolved = typeof resolveTable === 'function' ? resolveTable(reference) : null
+    if (resolved === null) return
+    event.preventDefault()
+    setCompletion(null)
+    setMention(null)
+    if (typeof onOpenTable === 'function') {
+      onOpenTable(resolved, { x: event.clientX, y: event.clientY })
+    }
   }
 
   const runStatement = () => {
@@ -6144,6 +6321,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
             setMention(null)
             refreshCompletion(event.target.value, event.target.selectionStart)
           },
+          onMouseDown: openTableAt,
           onContextMenu: (event) => {
             event.preventDefault()
             setMention(null)
@@ -6316,7 +6494,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
 }
 
 /** The create statement as a dialog: copy it and close, no work tab involved. */
-function DwDdlDialog({ node, tr, store, onClose }) {
+function DwDdlDialog({ node, tr, store, anchor, onClose }) {
   const allTables = node.kind === 'database'
   const [phase, setPhase] = useState('loading')
   const [ddl, setDdl] = useState('')
@@ -6422,6 +6600,7 @@ function DwDdlDialog({ node, tr, store, onClose }) {
     onClose,
     className: 'dw-ddl-dialog',
     label: tr(allTables ? 'menuDdlAll' : 'menuDdl'),
+    anchor,
   }, [
     h('div', { key: 'title', className: 'dw-modal-title' }, [
       h(DwIcon, { key: 'i', name: 'ddl', size: 13 }),
@@ -7364,6 +7543,31 @@ function dwSidebarCollapsed() {
   }
 }
 
+/**
+ * 中栏面板家族「谁占着」的约定（和 dsh-ide-window 共用，见 AGENTS.md / BRIDGE.md）。
+ *
+ * 面板挂载时把 id 写进 `globalThis.__DSH_ACTIVE_PANEL__`；卸载时**延后一拍**再看这个
+ * 值：被别的面板改掉 → 用户换到了另一个插件面板，导航栏继续收起；还是自己 → 回对话，
+ * 才还原。各写各的会互相打架（用户实测：⌘2 ↔ ⌘3 切换后左边栏又展开）。
+ */
+const DW_PANEL_OWNER_KEY = '__DSH_ACTIVE_PANEL__'
+
+/** 认领中栏：兄弟插件面板挂载时会覆盖它。 */
+function dwClaimPanel() {
+  globalThis[DW_PANEL_OWNER_KEY] = DW_PANEL_ID
+}
+
+/** 让出中栏：还原导航栏之前调用。 */
+function dwReleasePanel() {
+  globalThis[DW_PANEL_OWNER_KEY] = ''
+}
+
+/** 认领之后另一个面板接手了中栏（换插件，不是回对话）。 */
+function dwPanelTakenByOther() {
+  const owner = globalThis[DW_PANEL_OWNER_KEY]
+  return typeof owner === 'string' && owner !== '' && owner !== DW_PANEL_ID
+}
+
 /** Fold the navigation column; false when it was already folded or unavailable. */
 function dwHideSidebar(store) {
   const layout = store.layout?.()
@@ -7508,6 +7712,70 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
   const [manualOpen, setManualOpen] = useState(false)
   const [schemaTarget, setSchemaTarget] = useState(null)
   const [ddlTarget, setDdlTarget] = useState(null)
+  // Where an editor-opened dialog hangs from; null keeps the centred dialog.
+  const [ddlAnchor, setDdlAnchor] = useState(null)
+
+  /** Open the create-statement dialog; a point anchors it, otherwise it centres. */
+  const openDdlDialog = (node, point = null) => {
+    setDdlTarget(node)
+    setDdlAnchor(point)
+  }
+
+  /**
+   * Whether a modified click in the editor names a table this window knows.
+   *
+   * A bare word is checked against this console's own schema map (the one
+   * completion reads). A `schema.table` qualifier names another database: the tree
+   * is asked for it, and when that database was never expanded the name is trusted
+   * — revealing it fetches the list and quietly does nothing when it is missing.
+   *
+   * @returns `{ table, database }` with the canonical names, or null.
+   */
+  const resolveTableReference = (reference) => {
+    if (reference === null || reference === undefined) return null
+    const tab = store.getState().tabs.find((entry) => entry.id === store.getState().activeTab)
+    const wanted = String(reference.table ?? '').toLowerCase()
+    if (wanted === '') return null
+    const databaseName = String(reference.database ?? '')
+    if (databaseName === '' || databaseName === tab?.database) {
+      const schema = state.schemas?.get(tab?.dbId)
+      const tables = Array.isArray(schema?.tables) ? schema.tables : []
+      const found = tables.find((table) => String(table?.name ?? '').toLowerCase() === wanted)
+      if (found === undefined) return null
+      return { table: found.name, database: tab?.database ?? databaseName }
+    }
+    const environment = (state.environments ?? []).find((entry) => entry.env === tab?.env)
+    for (const instance of environment?.instances ?? []) {
+      const database = (instance.databases ?? []).find((entry) => String(entry.name).toLowerCase() === databaseName.toLowerCase())
+      if (database === undefined) continue
+      const cached = state.children.get(dwNodeKey('db', database.id))
+      if (Array.isArray(cached) && cached.some((child) => String(child?.table ?? '').toLowerCase() === wanted) !== true) return null
+      return { table: reference.table, database: database.name }
+    }
+    return null
+  }
+
+  /**
+   * Cmd-click on a table name in the editor: reveal it in the tree, then open its
+   * create statement where the pointer is.
+   */
+  const openTableFromEditor = async (reference, point) => {
+    const tab = store.getState().tabs.find((entry) => entry.id === store.getState().activeTab)
+    const database = reference.database === '' ? tab?.database : reference.database
+    const dbId = database !== undefined && database === tab?.database ? tab?.dbId : ''
+    try {
+      const node = await store.revealTable({
+        dbId,
+        env: tab?.env ?? '',
+        database,
+        table: reference.table,
+      })
+      if (node === null) return
+      openDdlDialog(node, point)
+    } catch (error) {
+      store.pushLog('warn', dwExplainFailure(tr, error))
+    }
+  }
   const [renameTarget, setRenameTarget] = useState(null)
   const [removeEnvTarget, setRemoveEnvTarget] = useState(null)
   const [favoriteDraft, setFavoriteDraft] = useState(null)
@@ -7551,6 +7819,8 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
   // explorer and the workbench get the whole frame. Leaving unfolds it again, but
   // only if it is still folded.
   useEffect(() => {
+    // 先认领中栏：兄弟面板卸载时的延后判断靠这个值区分「换插件」和「回对话」。
+    dwClaimPanel()
     // The settings page can keep the shell's navigation column where it is; the
     // toolbar button still folds it on demand.
     if (dwReadPrefs().autoHideSidebar === false) return undefined
@@ -7559,9 +7829,15 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       setSidebarHidden(true)
     }
     return () => {
-      if (!sidebarHiddenRef.current) return
+      const hidden = sidebarHiddenRef.current
       sidebarHiddenRef.current = false
-      dwShowSidebar(store)
+      if (!hidden) return
+      // 让出一拍再看中栏归谁：兄弟面板会在同一拍里认领，那就别把导航栏还回去。
+      setTimeout(() => {
+        if (dwPanelTakenByOther()) return
+        dwReleasePanel()
+        dwShowSidebar(store)
+      }, 0)
     }
   }, [store])
 
@@ -7635,7 +7911,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       if (selected.kind !== 'table' && selected.kind !== 'view' && selected.kind !== 'database') return
       event.preventDefault()
       event.stopPropagation()
-      setDdlTarget(selected)
+      openDdlDialog(selected)
     }
     globalThis.addEventListener('keydown', onKey, true)
     return () => globalThis.removeEventListener('keydown', onKey, true)
@@ -7878,6 +8154,8 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
               schema: state.schemas?.get(activeTab.dbId),
               favorites: state.favorites ?? [],
               onRun: (statement) => void store.runActiveTab(statement),
+              onOpenTable: (reference, point) => void openTableFromEditor(reference, point),
+              resolveTable: resolveTableReference,
             }),
             h(DwDragHandle, {
               key: 'drag',
@@ -7969,7 +8247,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
         (node) => setSchemaTarget(node),
         (node) => setRenameTarget(node),
         (node) => setRemoveEnvTarget(node),
-        (node) => setDdlTarget(node),
+        (node) => openDdlDialog(node),
         (favorite) => setFavoriteDraft({ ...favorite }),
         (favorite) => setRemoveFavoriteTarget(favorite),
       )),
@@ -8033,7 +8311,11 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       store,
       tr,
       node: ddlTarget,
-      onClose: () => setDdlTarget(null),
+      anchor: ddlAnchor,
+      onClose: () => {
+        setDdlTarget(null)
+        setDdlAnchor(null)
+      },
     }),
     removeEnvTarget === null ? null : h(DwConfirmDialog, {
       key: 'remove-env-dialog',
@@ -9297,8 +9579,14 @@ function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
   const model = dwAiModel()
   const leftRef = useRef(null)
   const rightRef = useRef(null)
-  const originalTokens = useMemo(() => dwDiffTokenize(sql), [sql])
-  const optimizedTokens = useMemo(() => dwDiffTokenize(result?.sql ?? ''), [result?.sql])
+  // Both sides are shown the way the console formats a statement: a model answers
+  // with one long line, and a one-line column next to another one-line column is a
+  // diff nobody can read. The marks are computed on the formatted text, so they line
+  // up with what is drawn, and the copy button hands over exactly what is on screen.
+  const originalText = useMemo(() => dwFormatSql(String(sql ?? '')), [sql])
+  const optimizedText = useMemo(() => (typeof result?.sql === 'string' && result.sql !== '' ? dwFormatSql(result.sql) : ''), [result?.sql])
+  const originalTokens = useMemo(() => dwDiffTokenize(originalText), [originalText])
+  const optimizedTokens = useMemo(() => dwDiffTokenize(optimizedText), [optimizedText])
   const diffMarks = useMemo(() => dwDiffMarks(originalTokens, optimizedTokens), [originalTokens, optimizedTokens])
   const syncScroll = (from, to) => (event) => {
     const target = to.current
@@ -9391,7 +9679,7 @@ function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
           type: 'button',
           className: 'dw-btn',
           onClick: () => {
-            const write = globalThis.navigator?.clipboard?.writeText?.(result?.sql ?? '')
+            const write = globalThis.navigator?.clipboard?.writeText?.(optimizedText)
             if (write !== undefined) write.then(() => store.pushLog('info', tr('log.optimizeCopied'))).catch(() => undefined)
           },
         }, tr('optimizeCopy'))

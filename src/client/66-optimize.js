@@ -109,8 +109,14 @@ function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
   const model = dwAiModel()
   const leftRef = useRef(null)
   const rightRef = useRef(null)
-  const originalTokens = useMemo(() => dwDiffTokenize(sql), [sql])
-  const optimizedTokens = useMemo(() => dwDiffTokenize(result?.sql ?? ''), [result?.sql])
+  // Both sides are shown the way the console formats a statement: a model answers
+  // with one long line, and a one-line column next to another one-line column is a
+  // diff nobody can read. The marks are computed on the formatted text, so they line
+  // up with what is drawn, and the copy button hands over exactly what is on screen.
+  const originalText = useMemo(() => dwFormatSql(String(sql ?? '')), [sql])
+  const optimizedText = useMemo(() => (typeof result?.sql === 'string' && result.sql !== '' ? dwFormatSql(result.sql) : ''), [result?.sql])
+  const originalTokens = useMemo(() => dwDiffTokenize(originalText), [originalText])
+  const optimizedTokens = useMemo(() => dwDiffTokenize(optimizedText), [optimizedText])
   const diffMarks = useMemo(() => dwDiffMarks(originalTokens, optimizedTokens), [originalTokens, optimizedTokens])
   const syncScroll = (from, to) => (event) => {
     const target = to.current
@@ -203,7 +209,7 @@ function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
           type: 'button',
           className: 'dw-btn',
           onClick: () => {
-            const write = globalThis.navigator?.clipboard?.writeText?.(result?.sql ?? '')
+            const write = globalThis.navigator?.clipboard?.writeText?.(optimizedText)
             if (write !== undefined) write.then(() => store.pushLog('info', tr('log.optimizeCopied'))).catch(() => undefined)
           },
         }, tr('optimizeCopy'))

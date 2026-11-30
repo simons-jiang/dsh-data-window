@@ -70,6 +70,31 @@ function dwSidebarCollapsed() {
   }
 }
 
+/**
+ * 中栏面板家族「谁占着」的约定（和 dsh-ide-window 共用，见 AGENTS.md / BRIDGE.md）。
+ *
+ * 面板挂载时把 id 写进 `globalThis.__DSH_ACTIVE_PANEL__`；卸载时**延后一拍**再看这个
+ * 值：被别的面板改掉 → 用户换到了另一个插件面板，导航栏继续收起；还是自己 → 回对话，
+ * 才还原。各写各的会互相打架（用户实测：⌘2 ↔ ⌘3 切换后左边栏又展开）。
+ */
+const DW_PANEL_OWNER_KEY = '__DSH_ACTIVE_PANEL__'
+
+/** 认领中栏：兄弟插件面板挂载时会覆盖它。 */
+function dwClaimPanel() {
+  globalThis[DW_PANEL_OWNER_KEY] = DW_PANEL_ID
+}
+
+/** 让出中栏：还原导航栏之前调用。 */
+function dwReleasePanel() {
+  globalThis[DW_PANEL_OWNER_KEY] = ''
+}
+
+/** 认领之后另一个面板接手了中栏（换插件，不是回对话）。 */
+function dwPanelTakenByOther() {
+  const owner = globalThis[DW_PANEL_OWNER_KEY]
+  return typeof owner === 'string' && owner !== '' && owner !== DW_PANEL_ID
+}
+
 /** Fold the navigation column; false when it was already folded or unavailable. */
 function dwHideSidebar(store) {
   const layout = store.layout?.()
@@ -214,6 +239,70 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
   const [manualOpen, setManualOpen] = useState(false)
   const [schemaTarget, setSchemaTarget] = useState(null)
   const [ddlTarget, setDdlTarget] = useState(null)
+  // Where an editor-opened dialog hangs from; null keeps the centred dialog.
+  const [ddlAnchor, setDdlAnchor] = useState(null)
+
+  /** Open the create-statement dialog; a point anchors it, otherwise it centres. */
+  const openDdlDialog = (node, point = null) => {
+    setDdlTarget(node)
+    setDdlAnchor(point)
+  }
+
+  /**
+   * Whether a modified click in the editor names a table this window knows.
+   *
+   * A bare word is checked against this console's own schema map (the one
+   * completion reads). A `schema.table` qualifier names another database: the tree
+   * is asked for it, and when that database was never expanded the name is trusted
+   * — revealing it fetches the list and quietly does nothing when it is missing.
+   *
+   * @returns `{ table, database }` with the canonical names, or null.
+   */
+  const resolveTableReference = (reference) => {
+    if (reference === null || reference === undefined) return null
+    const tab = store.getState().tabs.find((entry) => entry.id === store.getState().activeTab)
+    const wanted = String(reference.table ?? '').toLowerCase()
+    if (wanted === '') return null
+    const databaseName = String(reference.database ?? '')
+    if (databaseName === '' || databaseName === tab?.database) {
+      const schema = state.schemas?.get(tab?.dbId)
+      const tables = Array.isArray(schema?.tables) ? schema.tables : []
+      const found = tables.find((table) => String(table?.name ?? '').toLowerCase() === wanted)
+      if (found === undefined) return null
+      return { table: found.name, database: tab?.database ?? databaseName }
+    }
+    const environment = (state.environments ?? []).find((entry) => entry.env === tab?.env)
+    for (const instance of environment?.instances ?? []) {
+      const database = (instance.databases ?? []).find((entry) => String(entry.name).toLowerCase() === databaseName.toLowerCase())
+      if (database === undefined) continue
+      const cached = state.children.get(dwNodeKey('db', database.id))
+      if (Array.isArray(cached) && cached.some((child) => String(child?.table ?? '').toLowerCase() === wanted) !== true) return null
+      return { table: reference.table, database: database.name }
+    }
+    return null
+  }
+
+  /**
+   * Cmd-click on a table name in the editor: reveal it in the tree, then open its
+   * create statement where the pointer is.
+   */
+  const openTableFromEditor = async (reference, point) => {
+    const tab = store.getState().tabs.find((entry) => entry.id === store.getState().activeTab)
+    const database = reference.database === '' ? tab?.database : reference.database
+    const dbId = database !== undefined && database === tab?.database ? tab?.dbId : ''
+    try {
+      const node = await store.revealTable({
+        dbId,
+        env: tab?.env ?? '',
+        database,
+        table: reference.table,
+      })
+      if (node === null) return
+      openDdlDialog(node, point)
+    } catch (error) {
+      store.pushLog('warn', dwExplainFailure(tr, error))
+    }
+  }
   const [renameTarget, setRenameTarget] = useState(null)
   const [removeEnvTarget, setRemoveEnvTarget] = useState(null)
   const [favoriteDraft, setFavoriteDraft] = useState(null)
@@ -257,6 +346,8 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
   // explorer and the workbench get the whole frame. Leaving unfolds it again, but
   // only if it is still folded.
   useEffect(() => {
+    // 先认领中栏：兄弟面板卸载时的延后判断靠这个值区分「换插件」和「回对话」。
+    dwClaimPanel()
     // The settings page can keep the shell's navigation column where it is; the
     // toolbar button still folds it on demand.
     if (dwReadPrefs().autoHideSidebar === false) return undefined
@@ -265,9 +356,15 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       setSidebarHidden(true)
     }
     return () => {
-      if (!sidebarHiddenRef.current) return
+      const hidden = sidebarHiddenRef.current
       sidebarHiddenRef.current = false
-      dwShowSidebar(store)
+      if (!hidden) return
+      // 让出一拍再看中栏归谁：兄弟面板会在同一拍里认领，那就别把导航栏还回去。
+      setTimeout(() => {
+        if (dwPanelTakenByOther()) return
+        dwReleasePanel()
+        dwShowSidebar(store)
+      }, 0)
     }
   }, [store])
 
@@ -341,7 +438,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       if (selected.kind !== 'table' && selected.kind !== 'view' && selected.kind !== 'database') return
       event.preventDefault()
       event.stopPropagation()
-      setDdlTarget(selected)
+      openDdlDialog(selected)
     }
     globalThis.addEventListener('keydown', onKey, true)
     return () => globalThis.removeEventListener('keydown', onKey, true)
@@ -584,6 +681,8 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
               schema: state.schemas?.get(activeTab.dbId),
               favorites: state.favorites ?? [],
               onRun: (statement) => void store.runActiveTab(statement),
+              onOpenTable: (reference, point) => void openTableFromEditor(reference, point),
+              resolveTable: resolveTableReference,
             }),
             h(DwDragHandle, {
               key: 'drag',
@@ -675,7 +774,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
         (node) => setSchemaTarget(node),
         (node) => setRenameTarget(node),
         (node) => setRemoveEnvTarget(node),
-        (node) => setDdlTarget(node),
+        (node) => openDdlDialog(node),
         (favorite) => setFavoriteDraft({ ...favorite }),
         (favorite) => setRemoveFavoriteTarget(favorite),
       )),
@@ -739,7 +838,11 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       store,
       tr,
       node: ddlTarget,
-      onClose: () => setDdlTarget(null),
+      anchor: ddlAnchor,
+      onClose: () => {
+        setDdlTarget(null)
+        setDdlAnchor(null)
+      },
     }),
     removeEnvTarget === null ? null : h(DwConfirmDialog, {
       key: 'remove-env-dialog',

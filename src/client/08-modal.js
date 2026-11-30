@@ -19,6 +19,28 @@
  *     and a dialog that is mid-save refuses to close at all.
  */
 
+/** The width an anchored card prefers, before the window shrinks it. */
+const DW_ANCHORED_WIDTH = 900
+
+/**
+ * Where an anchored card goes: just below-right of the pointer, pulled back inside
+ * the window on either edge, and short enough that its footer stays on screen.
+ */
+function dwAnchorStyle(anchor) {
+  const viewportWidth = Number(globalThis.innerWidth ?? 1200)
+  const viewportHeight = Number(globalThis.innerHeight ?? 800)
+  const width = Math.min(DW_ANCHORED_WIDTH, Math.max(320, viewportWidth - 24))
+  const left = Math.max(12, Math.min(Number(anchor.x) + 6, viewportWidth - width - 12))
+  const top = Math.max(12, Math.min(Number(anchor.y) + 6, viewportHeight - 180))
+  return {
+    position: 'absolute',
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    maxHeight: `${Math.max(240, viewportHeight - top - 12)}px`,
+  }
+}
+
 /** Dialog ids in opening order; only the last one answers Escape. */
 const dwModalStack = []
 
@@ -47,9 +69,11 @@ function dwPortal(node) {
  * @param {() => void} props.onClose called by Escape, the backdrop, or a footer button.
  * @param {boolean} [props.busy] while true, Escape and the backdrop do nothing.
  * @param {string} [props.className] extra class on the card, such as `dw-ddl-dialog`.
+ * @param {{x: number, y: number}} [props.anchor] point the card hangs from instead of
+ *   centring — a dialog opened *from* a click belongs where the click happened.
  * @param {string} [props.label] accessible name of the dialog.
  */
-function DwModal({ onClose, busy = false, className = undefined, label = undefined, children }) {
+function DwModal({ onClose, busy = false, className = undefined, label = undefined, anchor = null, children }) {
   // The palette comes from the code workspace (05-theme.js); the sheet lives
   // outside the panel, so it has to carry the same attribute itself.
   const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
@@ -81,17 +105,19 @@ function DwModal({ onClose, busy = false, className = undefined, label = undefin
   }, [])
 
   const cardClass = className === undefined ? 'dw-modal-card' : `dw-modal-card ${className}`
+  const anchored = anchor !== null && anchor !== undefined && Number.isFinite(Number(anchor.x)) && Number.isFinite(Number(anchor.y))
   const card = h('div', {
     key: 'card',
     className: cardClass,
     role: 'dialog',
     'aria-modal': 'true',
     ...(label === undefined ? {} : { 'aria-label': label }),
+    ...(anchored ? { style: dwAnchorStyle(anchor) } : {}),
     onClick: (event) => event.stopPropagation(),
   }, children)
 
   const sheet = h('div', {
-    className: 'dw-modal',
+    className: anchored ? 'dw-modal dw-modal-anchored' : 'dw-modal',
     'data-dsh-theme': themeId === '' ? undefined : themeId,
     onClick: (event) => {
       // Only the backdrop closes: a click that bubbled out of the card is stopped
