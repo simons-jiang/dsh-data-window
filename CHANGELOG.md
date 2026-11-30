@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.1.6] — 2026-11-30
+
+### Changed
+
+- A console tab reads in two lines — the environment above, the object below —
+  instead of one line whose badge named the environment after the table name. Two
+  consoles of the same table (`demo_order` on `dev1` and on `pims-prod`) were
+  indistinguishable until both strings had been read end to end; the strip grows from
+  33px to 46px, and a tab's 2px top edge — plus the name above it — is that
+  environment's own colour, drawn from an eight-colour palette by the environment's
+  position in the sorted list, so four environments read blue, orange, green and
+  purple instead of a hash dropping two of them on neighbouring shades. A console
+  with no environment keeps the host's neutral accent.
+
+### Fixed
+
+- An environment was labelled with the key it is addressed by rather than the name it
+  was given: a hand-added environment read `manual:<id>` in the tab badge, in the
+  tab's tooltip and in the editor bar above the statement, and one found by the AI
+  fallback read `ai`. A tab still stores the key — it is what opens the right
+  database — and resolves the name against the current environment list, so a
+  console saved in an older snapshot, before names were stored, reads `pims-prod`
+  too; an environment that has left the tree falls back to a fixed colour and stops
+  changing.
+
 ## [0.1.5] — 2026-11-30
 
 ### Added
