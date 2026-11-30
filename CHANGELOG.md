@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- The SQL console has its own undo history, driven by `⌘Z` / `Ctrl+Z`, `⇧⌘Z` /
+  `Ctrl+Y` and the editor's context menu: one step per burst of typing, one per
+  command. This covers the edits that never reach the browser's undo stack —
+  format, Tab indent, a completion, a paste, inserting a saved statement — which
+  all replace the whole text through the store.
+
 ## [0.1.4] — 2026-11-26
 
 ### Added

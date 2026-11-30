@@ -263,6 +263,12 @@ function dwCaretPoint(area, text, caret) {
 }
 
 /** The SQL editor: highlighted text, completion and one-keystroke formatting. */
+/** How long two keystrokes still belong to one undo step. */
+const DW_UNDO_GROUP_MS = 600
+
+/** Snapshots one console keeps before the oldest is dropped. */
+const DW_UNDO_LIMIT = 200
+
 function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
   const value = tab.sql ?? ''
   const lines = useMemo(() => value.split('\n').length, [value])
@@ -277,6 +283,16 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
   const [editorMenu, setEditorMenu] = useState(null)
   const [optimize, setOptimize] = useState(null)
   const [favoriteDraft, setFavoriteDraft] = useState(null)
+  /**
+   * The console's own undo history.
+   *
+   * The textarea is a controlled field whose text the store owns, and the store
+   * replaces the text for edits that never touch the keyboard (format, Tab, a
+   * completion, a saved statement); the browser's undo stack cannot survive either
+   * of those, so this window keeps its snapshots itself. One per burst of typing,
+   * one per command, replayed onto the same store the field reads.
+   */
+  const historyRef = useRef({ undo: [], redo: [], at: 0, typing: false })
 
   useEffect(() => {
     const area = areaRef.current
@@ -286,6 +302,8 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
     area.focus()
     area.setSelectionRange(area.value.length, area.value.length)
     setMention(null)
+    // A new console is a new document: the previous tab's steps must not replay here.
+    historyRef.current = { undo: [], redo: [], at: 0, typing: false }
   }, [tab.id])
 
   // The `@` index reads the machine-wide saved statements; one round trip the
@@ -367,6 +385,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
     if (current === null || item === undefined) return
     const next = `${value.slice(0, current.from)}${item.label}${value.slice(current.to)}`
     const position = current.from + item.label.length
+    remember('program')
     store.setTabSql(tab.id, next)
     setCompletion(null)
     requestAnimationFrame(() => {
@@ -412,6 +431,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
     if (statement.trim() === '') return
     const next = `${value.slice(0, current.from)}${statement}${value.slice(current.to)}`
     const position = current.from + statement.length
+    remember('program')
     store.setTabSql(tab.id, next)
     setMention(null)
     requestAnimationFrame(() => {
@@ -425,6 +445,49 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
 
   const mentionItems = mention === null ? [] : dwFavoriteMatches(favoriteList, mention.query)
 
+  /**
+   * Take a snapshot of the text about to be replaced.
+   *
+   * `kind` is what separates a burst of typing (one undo step, however many keys
+   * it took) from a command, which is always its own step.
+   */
+  const remember = (kind) => {
+    const history = historyRef.current
+    const now = Date.now()
+    const continuous = kind === 'typing' && history.typing === true && now - history.at < DW_UNDO_GROUP_MS
+    if (continuous !== true) {
+      const area = areaRef.current
+      history.undo.push({ sql: value, caret: area === null ? value.length : area.selectionStart })
+      if (history.undo.length > DW_UNDO_LIMIT) history.undo.shift()
+    }
+    history.redo = []
+    history.at = now
+    history.typing = kind === 'typing'
+  }
+
+  /** Step one snapshot back (undo) or forward (redo), caret included. */
+  const travel = (direction) => {
+    const history = historyRef.current
+    const from = direction === 'undo' ? history.undo : history.redo
+    const to = direction === 'undo' ? history.redo : history.undo
+    if (from.length === 0) return
+    const area = areaRef.current
+    const snapshot = from.pop()
+    to.push({ sql: value, caret: area === null ? value.length : area.selectionStart })
+    history.at = 0
+    history.typing = false
+    setCompletion(null)
+    setMention(null)
+    store.setTabSql(tab.id, snapshot.sql)
+    requestAnimationFrame(() => {
+      const node = areaRef.current
+      if (node === null) return
+      node.focus()
+      const position = Math.max(0, Math.min(snapshot.caret, node.value.length))
+      node.setSelectionRange(position, position)
+    })
+  }
+
   const runStatement = () => {
     const area = areaRef.current
     const selected = area !== null && area.selectionEnd > area.selectionStart
@@ -435,21 +498,10 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
 
   // The right-click menu replaces the browser's own so it can offer the same
   // editing commands plus the model. Clipboard writes/reads go through the async
-  // API; undo/redo keep using the textarea's native history.
+  // API; undo/redo replay the console's own snapshots (see `travel`).
   const editorMenuAction = (run) => () => {
     setEditorMenu(null)
     run()
-  }
-
-  const editorCommand = (command) => {
-    const area = areaRef.current
-    if (area === null) return
-    area.focus()
-    try {
-      document.execCommand(command)
-    } catch (error) {
-      void error
-    }
   }
 
   const editorCopy = () => {
@@ -467,6 +519,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
     const end = area.selectionEnd
     if (end <= start) return
     editorCopy()
+    remember('program')
     store.setTabSql(tab.id, `${value.slice(0, start)}${value.slice(end)}`)
     requestAnimationFrame(() => {
       const next = areaRef.current
@@ -489,6 +542,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
       if (typeof text !== 'string' || text === '') return
       const start = area.selectionStart
       const end = area.selectionEnd
+      remember('program')
       store.setTabSql(tab.id, `${value.slice(0, start)}${text}${value.slice(end)}`)
       requestAnimationFrame(() => {
         const next = areaRef.current
@@ -557,6 +611,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
   const format = () => {
     const formatted = dwFormatSql(value)
     if (formatted === value) return
+    remember('program')
     store.setTabSql(tab.id, formatted)
     requestAnimationFrame(() => areaRef.current?.focus())
   }
@@ -600,8 +655,8 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
       },
     }),
     h('div', { key: 'menu', className: 'dw-menu', style: { left: editorMenu.x, top: editorMenu.y } }, [
-      menuItem('undo', tr('editorUndo'), '⌘Z', () => editorCommand('undo')),
-      menuItem('redo', tr('editorRedo'), '⇧⌘Z', () => editorCommand('redo')),
+      menuItem('undo', tr('editorUndo'), '⌘Z', () => travel('undo')),
+      menuItem('redo', tr('editorRedo'), '⇧⌘Z', () => travel('redo')),
       h('div', { key: 'sep1', className: 'dw-project-sep' }),
       menuItem('cut', tr('editorCut'), '⌘X', editorCut),
       menuItem('copy', tr('editorCopy'), '⌘C', editorCopy),
@@ -635,6 +690,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
           onChange: (event) => {
             const text = event.target.value
             const caret = event.target.selectionStart
+            remember('typing')
             store.setTabSql(tab.id, text)
             if (mention !== null) {
               // Still inside the same `@…` token: filter it instead of letting the
@@ -677,6 +733,18 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
             // command, a suggestion pick or a run.
             if (dwImeComposing(event)) return
             const modifier = event.metaKey || event.ctrlKey
+            // The console replays its own snapshots: the field is controlled, so the
+            // browser's undo stack is not something this window can count on.
+            if (modifier && (event.key === 'z' || event.key === 'Z')) {
+              event.preventDefault()
+              travel(event.shiftKey ? 'redo' : 'undo')
+              return
+            }
+            if (modifier && (event.key === 'y' || event.key === 'Y')) {
+              event.preventDefault()
+              travel('redo')
+              return
+            }
             if (mention !== null) {
               const size = mentionItems.length
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -737,6 +805,7 @@ function DwEditor({ store, tab, tr, onRun, height, schema, favorites }) {
               const start = area.selectionStart
               const end = area.selectionEnd
               const next = `${value.slice(0, start)}  ${value.slice(end)}`
+              remember('program')
               store.setTabSql(tab.id, next)
               requestAnimationFrame(() => {
                 area.setSelectionRange(start + 2, start + 2)
