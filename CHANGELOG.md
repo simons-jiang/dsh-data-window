@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.7] — 2026-11-30
+
+### Fixed
+
+- The window's shortcut was a one-way door. On a profile that installs the data
+  window and nothing else, the main column holds no second page, so opening the
+  window left no way back to the conversation — the key was the only door in and it
+  only went one way. Pressing it again now returns to the conversation: the binding
+  reads DSH's own panel selection and hands it `null`, which is what the main column
+  renders the conversation for, and leaving that way also unfolds the navigation
+  column the window had folded. Where a shell exposes no panel selection the key
+  keeps its old meaning and only opens the window. The settings row says so now.
+
 ## [0.1.6] — 2026-11-30
 
 ### Changed
