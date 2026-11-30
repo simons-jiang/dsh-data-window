@@ -2504,6 +2504,11 @@ async function dwBridgeHandle(detail, deps) {
       const sql = typeof detail.sql === 'string' ? detail.sql.trim() : ''
       if (sql === '') throw new Error('empty-sql')
       const title = String(detail.title ?? '').trim() || 'SQL'
+      // 调用方给的是一行式 SQL（MyBatis 展开后常常几百个字符一行），直接贴进
+      // 编辑器根本读不动：展示前统一按编辑器那个「格式化」按钮的规则过一遍。
+      // 格式化返回空（例如只有注释）就原样用，绝不把调用方的 SQL 弄丢。
+      const formatted = dwFormatSql(sql)
+      const body = formatted === '' ? sql : formatted
       await dwBridgeEnsureRoot(store, root, deadline)
       const state = store.getState()
       const allDatabases = dwBridgeDatabases(state)
@@ -2529,7 +2534,7 @@ async function dwBridgeHandle(detail, deps) {
       layout()?.selectPanel?.(DW_PANEL_ID)
       // Paste only: Mapper SQL usually carries #{...} parameters and dynamic
       // fragments, so running it automatically would just produce an error.
-      const tab = store.openSqlConsole({ ...target, sql, title })
+      const tab = store.openSqlConsole({ ...target, sql: body, title })
       dwBridgeRespond(id, action, {
         ok: true,
         database: target.database,

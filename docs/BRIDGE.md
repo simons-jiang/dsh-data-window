@@ -37,6 +37,7 @@ window.dispatchEvent(new CustomEvent('dsh-data-window:request', {
 - `environments`：只查不跳转，返回这个工作区发现到的环境（见下一节「先选环境」）。
 - `openTable`：定位表所在库，打开/聚焦该表的专属标签，追加并**执行**一条基础查询 `SELECT * FROM \`schema\`.\`table\` LIMIT 100`。
 - `openSql`：打开/聚焦以 `title` 命名的标签，把 SQL **粘贴**进编辑器并聚焦；不自动执行（Mapper SQL 通常带 `#{...}` 与动态片段）。
+  粘贴前会按编辑器「格式化」按钮的同一套规则（`dwFormatSql`）格式化一次——调用方给的是一行式 SQL，不排版根本读不动；头部的 `-- defaults: …` / `-- unresolved include: …` 注释会原样保留。格式化返回空时按原样粘贴。
 - 请求串行处理，避免工作区切换与发现过程互相竞争。
 
 ## 先选环境（`environments` + `env`）
