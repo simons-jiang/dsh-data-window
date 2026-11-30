@@ -289,6 +289,8 @@ JOIN 的 INSERT 不做"取第一个表"或"单限定符推断"：结果行到底
 
 快捷键由一个注册表描述（`{ code, modifiers }`），默认 ⌘3 / Ctrl+3；设置页的「快捷键」组按注册表渲染，可录制新组合、可恢复默认，绑定存在浏览器偏好里。窗口级监听在捕获阶段匹配绑定并调用 `layout.selectPanel`——和代码工作区绑定自己的面板是同一做法，这样在窗口还没打开时也能用；录制期间用共享标记让打开逻辑让位。
 
+**同一个键是开关，不是单向门**。只装本窗口、没装代码工作区的 profile，中栏里没有第二页可切，打开后就没有入口回对话了；所以按键先读 `layout.panelInfo.activePanelId`，等于本窗口的 key 时 `selectPanel(null)`（`null` 就是 DSH 表示「没有选中面板」的值，中栏渲染会话），否则才 `selectPanel(DW_PANEL_ID)`。读不到 `panelInfo` 的宿主按「没打开」处理，按键退回原来的「只打开」语义。侧栏由面板卸载时的既有逻辑还原，不需要这里额外处理。
+
 ### 主题联动与快捷键
 
 配色**不在本插件里选**：`dsh-ide-window` 是主题的所有者，它把选择发布成三个字符串——`localStorage['dsh-theme']`、`dsh-theme` window 事件、`<link id="dsh-theme-link">` 指向的 `/dsh-ide/theme?id=<id>` 样式表（样式只作用于 `[data-dsh-theme="<id>"]`）。本插件按 `dsh-git-window` 的同一套契约做**跟随者**：读取 id、把属性设在 `.dw-root` 上、监听事件即时换肤；id 为空就移除属性，回到 DSH 的 token。这样在代码工作区切主题，数据窗口立刻跟着变，不需要在这里再维护一份配色。

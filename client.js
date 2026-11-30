@@ -120,7 +120,7 @@ window.__ModuleLoader__.load({
     "settingsLimitHint": "Used by new queries; the limit control above the grid still overrides it for one run.",
     "settingsLimitAuto": "Use plugin config",
     "settingsShortcut": "Open the data window",
-    "settingsShortcutHint": "Press this shortcut anywhere to open the data window.",
+    "settingsShortcutHint": "Press this shortcut anywhere to open the data window; press it again to return to the conversation.",
     "settingsStorage": "Console snapshots",
     "settingsStorageHint": "One 0600 file per workspace under ~/.dsh/storages/dsh-data-window/workspaces/.",
     "countRows": "Refresh total rows",
@@ -463,7 +463,7 @@ window.__ModuleLoader__.load({
     "settingsLimitHint": "新查询的默认值；结果栏里的上限选择仍可临时调整。",
     "settingsLimitAuto": "跟随插件配置",
     "settingsShortcut": "打开数据窗口",
-    "settingsShortcutHint": "在任意界面按该快捷键即可打开数据窗口。",
+    "settingsShortcutHint": "在任意界面按该快捷键即可打开数据窗口；数据窗口打开时再按一次回到对话。",
     "settingsStorage": "控制台保存位置",
     "settingsStorageHint": "每个工作区一份 0600 文件，位于 ~/.dsh/storages/dsh-data-window/workspaces/。",
     "countRows": "刷新总行数",
@@ -9873,6 +9873,28 @@ function dwUsePanelActive(store) {
   return useSyncExternalStore(subscribe, getSnapshot, () => false)
 }
 
+/**
+ * Whether the data window is the page the main column is showing right now.
+ *
+ * The open shortcut is a switch, not a one-way door: on a profile that installs
+ * this window and nothing else, the main column holds no second page, so opening
+ * the window used to leave no way back to the conversation. `layout.panelInfo` is
+ * DSH's own selection — the main column renders from it and `null` means the
+ * conversation — so reading it answers exactly the question the key press asks.
+ * A shell without that projection reports false and the key keeps its old
+ * meaning: open the window.
+ */
+function dwPanelIsActive(layout) {
+  try {
+    const info = layout === null || layout === undefined ? undefined : layout.panelInfo
+    if (info === undefined || typeof info.getSnapshot !== 'function') return false
+    return info.getSnapshot()?.activePanelId === DW_PANEL_ID
+  } catch (error) {
+    void error
+    return false
+  }
+}
+
 /** The sidebar-foot control: icon-only, or with its label when the column is wide. */
 function DwFooterAction({ store, translate, wide }) {
   const tr = typeof translate === 'function' ? translate : DW_TRANSLATE_FALLBACK
@@ -9994,10 +10016,11 @@ function apply(ctx) {
     inject: () => ({ store }),
   }, DwTracker)), 'dsh-data-window: workspace tracker')
 
-  // Requirement: the open shortcut works from anywhere, with ⌘3 as its default.
-  // DSH's shortcut service owns its own catalog and the code workspace binds its
-  // panel the same way — a window-level listener, so the key works before the
-  // panel is open. The binding is editable in the plugin's settings section.
+  // Requirement: the open shortcut works from anywhere, with ⌘3 as its default,
+  // and pressing it again goes back to the conversation. DSH's shortcut service
+  // owns its own catalog and the code workspace binds its panel the same way — a
+  // window-level listener, so the key works before the panel is open. The binding
+  // is editable in the plugin's settings section.
   ctx.effect(() => {
     dwWatchTheme()
     const onKey = (event) => {
@@ -10008,7 +10031,8 @@ function apply(ctx) {
       if (layout === undefined || typeof layout.selectPanel !== 'function') return
       event.preventDefault()
       event.stopPropagation()
-      layout.selectPanel(DW_PANEL_ID)
+      // 再按一次回到对话：`null` 是 DSH 表示「没有选中面板」的值，中栏因此渲染会话。
+      layout.selectPanel(dwPanelIsActive(layout) ? null : DW_PANEL_ID)
     }
     globalThis.addEventListener('keydown', onKey, true)
     return () => globalThis.removeEventListener('keydown', onKey, true)

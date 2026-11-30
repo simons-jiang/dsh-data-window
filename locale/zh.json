@@ -115,7 +115,7 @@
   "settingsLimitHint": "新查询的默认值；结果栏里的上限选择仍可临时调整。",
   "settingsLimitAuto": "跟随插件配置",
   "settingsShortcut": "打开数据窗口",
-  "settingsShortcutHint": "在任意界面按该快捷键即可打开数据窗口。",
+  "settingsShortcutHint": "在任意界面按该快捷键即可打开数据窗口；数据窗口打开时再按一次回到对话。",
   "settingsStorage": "控制台保存位置",
   "settingsStorageHint": "每个工作区一份 0600 文件，位于 ~/.dsh/storages/dsh-data-window/workspaces/。",
   "countRows": "刷新总行数",

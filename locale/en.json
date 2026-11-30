@@ -115,7 +115,7 @@
   "settingsLimitHint": "Used by new queries; the limit control above the grid still overrides it for one run.",
   "settingsLimitAuto": "Use plugin config",
   "settingsShortcut": "Open the data window",
-  "settingsShortcutHint": "Press this shortcut anywhere to open the data window.",
+  "settingsShortcutHint": "Press this shortcut anywhere to open the data window; press it again to return to the conversation.",
   "settingsStorage": "Console snapshots",
   "settingsStorageHint": "One 0600 file per workspace under ~/.dsh/storages/dsh-data-window/workspaces/.",
   "countRows": "Refresh total rows",
