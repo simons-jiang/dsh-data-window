@@ -54,6 +54,15 @@ plugin_manager install_bundle /path/to/dsh-data-window
 
 约定：**本地开发不升版本**（不发 npm 包），改完客户端 `node build.mjs` + 重新安装后，用 `⌘ + Shift + R` 强刷一次换掉旧 bundle；版本号只在正式发布时调整。
 
+## 中栏面板的左边栏约定（和 dsh-ide-window 共用）
+
+进入本窗口会把 DSH 的左侧导航栏收起，离开时还原——但**只在回到对话时还原**。两个共享全局标记：
+
+- `globalThis.__DSH_ACTIVE_PANEL__`：面板挂载时写自己的 id；卸载时**延后一拍**再看——被别的面板（`dsh-ide-window:code`）改掉说明换到了兄弟面板，栏继续收着；还是自己才还原。
+- `globalThis.__DSH_PANEL_SIDEBAR_FOLDED__`：**这一轮是不是面板家族把栏收起的**。谁收谁置 true，最后离开家族的一方还原并清掉。只靠实例标志会丢归属——收起可能是代码工作区做的，用户实测 ⌘3→⌘1、⌘2→⌘3→⌘1 栏不回来。
+- 还原前看 `dwSidebarCollapsed()`：用户自己又展开了就不要再收回去；工具栏开关是用户手动动作，一定生效（`dwShowSidebar(store, true)`）。
+- 改这段时两边的 `50-panel.js` / `90-apply.js` 要一起改。
+
 ## 验证方式（重要）
 
 ### Host 侧：脱离 GUI 直接跑

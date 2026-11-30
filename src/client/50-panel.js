@@ -71,6 +71,15 @@ function dwSidebarCollapsed() {
 }
 
 /**
+ * 导航栏「这一轮是谁收起的」台账（和 dsh-ide-window 共用）。
+ *
+ * 收起以后可能换到兄弟面板，再切回对话——收起的那个面板实例早就不在了，
+ * 「我收的我负责还原」这种实例标志就丢了归属，栏再也不会打开。归属记在共享
+ * 全局标记上：谁收起就置 true，最后离开面板家族的一方还原并清掉。
+ */
+const DW_SIDEBAR_FOLD_KEY = '__DSH_PANEL_SIDEBAR_FOLDED__'
+
+/**
  * 中栏面板家族「谁占着」的约定（和 dsh-ide-window 共用，见 AGENTS.md / BRIDGE.md）。
  *
  * 面板挂载时把 id 写进 `globalThis.__DSH_ACTIVE_PANEL__`；卸载时**延后一拍**再看这个
@@ -102,13 +111,22 @@ function dwHideSidebar(store) {
   if ((Number(globalThis.innerWidth) || 0) < DW_WIDE_LAYOUT) return false
   if (dwSidebarCollapsed()) return false
   layout.toggleSidebar()
+  globalThis[DW_SIDEBAR_FOLD_KEY] = true
   return true
 }
 
-/** Unfold the navigation column, but only when it is still folded. */
-function dwShowSidebar(store) {
+/**
+ * Unfold the navigation column when the family is left.
+ *
+ * 归属看共享台账：收起可能是兄弟面板（代码工作区）做的，切换过去再回对话时
+ * 得由最后离开的一方还原。`force` 是用户自己按工具栏开关——那就一定展开，
+ * 并且家族从此不再持有这一栏。
+ */
+function dwShowSidebar(store, force = false) {
   const layout = store.layout?.()
   if (layout === undefined || typeof layout.toggleSidebar !== 'function') return
+  if (!force && globalThis[DW_SIDEBAR_FOLD_KEY] !== true) return
+  globalThis[DW_SIDEBAR_FOLD_KEY] = false
   if (!dwSidebarCollapsed()) return
   layout.toggleSidebar()
   try {
@@ -350,16 +368,15 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     dwClaimPanel()
     // The settings page can keep the shell's navigation column where it is; the
     // toolbar button still folds it on demand.
-    if (dwReadPrefs().autoHideSidebar === false) return undefined
-    if (dwHideSidebar(store)) {
+    if (dwReadPrefs().autoHideSidebar !== false && dwHideSidebar(store)) {
       sidebarHiddenRef.current = true
       setSidebarHidden(true)
     }
     return () => {
-      const hidden = sidebarHiddenRef.current
       sidebarHiddenRef.current = false
-      if (!hidden) return
       // 让出一拍再看中栏归谁：兄弟面板会在同一拍里认领，那就别把导航栏还回去。
+      // 还原本身是幂等的——台账没记「家族收过」就什么也不做，所以即使这一侧
+      // 没有收起过（栏是兄弟面板收的），离开家族时也由这里还原。
       setTimeout(() => {
         if (dwPanelTakenByOther()) return
         dwReleasePanel()
@@ -372,7 +389,8 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     if (sidebarHiddenRef.current || dwSidebarCollapsed()) {
       sidebarHiddenRef.current = false
       setSidebarHidden(false)
-      dwShowSidebar(store)
+      // 用户自己要点开：一定展开，家族不再持有这一栏。
+      dwShowSidebar(store, true)
       return
     }
     if (dwHideSidebar(store)) {
