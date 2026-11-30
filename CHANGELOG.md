@@ -1,13 +1,6 @@
 # Changelog
 
-## [Unreleased]
-
-- A modified click (`⌘` on macOS, `Ctrl` elsewhere) on a table name in the editor
-  reveals that table in the explorer — expanding its database and scrolling the row
-  into view — and opens its create statement *at the pointer*, not in the middle of
-  the window. A `schema.table` name resolves in the database it names; only words
-  the window knows as tables react, so columns, aliases and keywords keep the
-  ordinary click.
+## [0.1.5] — 2026-11-30
 
 ### Added
 
@@ -16,6 +9,27 @@
   command. This covers the edits that never reach the browser's undo stack —
   format, Tab indent, a completion, a paste, inserting a saved statement — which
   all replace the whole text through the store.
+- A modified click (`⌘` on macOS, `Ctrl` elsewhere) on a table name in the editor
+  reveals that table in the explorer — expanding its database and scrolling the row
+  into view — and opens its create statement *at the pointer*, not in the middle of
+  the window. A `schema.table` name resolves in the database it names; only words
+  the window knows as tables react, so columns, aliases and keywords keep the
+  ordinary click.
+
+### Changed
+
+- The AI optimizer's two panes are both formatted the way the console formats a
+  statement. A model answers with one long line, and a one-line column beside another
+  one-line column hides every difference the diff is meant to show; the copy button
+  hands over the same formatted text that is on screen.
+
+### Fixed
+
+- Coming back from the database window to the conversation brings the shell's left
+  sidebar back. Switching between this window and the code workspace (`⌘2` ↔ `⌘3`)
+  could leave it folded for good, because whoever folded it never recorded that the
+  fold was theirs; the fold is now tracked once for the panel family, the last panel
+  to leave restores it, and a manual toggle still wins.
 
 ## [0.1.4] — 2026-11-26
 
@@ -29,11 +43,6 @@
   explains what a terse column name means. The card is drawn by the window (a
   native tooltip is delayed, unstyled and clipped by the grid) and is portalled, so
   it is readable over the header row.
-
-- The AI optimizer's two panes are both formatted the way the console formats a
-  statement. A model answers with one long line, and a one-line column beside another
-  one-line column hides every difference the diff is meant to show; the copy button
-  hands over the same formatted text that is on screen.
 
 ### Changed
 
