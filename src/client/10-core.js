@@ -1524,6 +1524,10 @@ function dwCreateStore(translate) {
       const target = forward ? offset + size : Math.max(0, offset - size)
       if (!forward && target === offset) return
       const sql = `${base}\nLIMIT ${size} OFFSET ${target}`
+      // 翻页也是一次执行：日志里必须有真正发出去的那条语句（带 OFFSET），否则第
+      // 2 页之后只剩「第 N 页 · 100 行」，事后分不清读的是哪一段。和 runActiveTab
+      // 一样先记语句再发请求，失败的语句也留在日志里。
+      pushLog('sql', sql)
       patch({
         tabs: state.tabs.map((entry) => (entry.id === tab.id ? { ...entry, running: true, error: '' } : entry)),
       })
