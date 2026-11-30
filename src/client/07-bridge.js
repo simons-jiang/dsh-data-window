@@ -98,6 +98,24 @@ async function dwBridgeHandle(detail, deps) {
   const { store, layout } = deps
   const deadline = Date.now() + DW_BRIDGE_TIMEOUT_MS
   try {
+    if (action === 'environments') {
+      // 只报这个工作区发现到的环境：调用方先看有几套，一套就直接开，多套就让用户选。
+      // 和 openTable 一样会切到该工作区，否则报的是另一个项目的环境。
+      const state = await dwBridgeEnsureRoot(store, root, deadline)
+      const environments = (Array.isArray(state.environments) ? state.environments : []).map((environment) => ({
+        env: String(environment.env ?? ''),
+        label: String(environment.label ?? environment.env ?? ''),
+        databaseCount: Number(environment.databaseCount ?? 0),
+        default: String(environment.env ?? '') === String(state.defaultEnv ?? ''),
+      })).filter((environment) => environment.env !== '')
+      dwBridgeRespond(id, action, {
+        ok: true,
+        root,
+        environments,
+        defaultEnv: String(state.defaultEnv ?? ''),
+      })
+      return
+    }
     if (action === 'openTable') {
       const table = String(detail.table ?? '').trim()
       if (table === '') throw new Error('invalid-table')
@@ -109,9 +127,16 @@ async function dwBridgeHandle(detail, deps) {
         dwBridgeRespond(id, action, { ok: false, reason: 'table-not-found', table })
         return
       }
+      // 用户先选了环境：点名了就只在这个环境里找；找不到就说清楚，别悄悄换到别的环境打开。
+      const wantedEnv = typeof detail.env === 'string' ? detail.env.trim() : ''
+      const scoped = wantedEnv === '' ? candidates : candidates.filter((candidate) => candidate.env === wantedEnv)
+      if (scoped.length === 0) {
+        dwBridgeRespond(id, action, { ok: false, reason: 'env-not-found', table, env: wantedEnv, candidates })
+        return
+      }
       // Phase one: the first environment wins, the response carries the rest so the
       // caller can tell the user another database also has this table.
-      const target = candidates[0]
+      const target = scoped[0]
       layout()?.selectPanel?.(DW_PANEL_ID)
       const sql = `SELECT *\nFROM \`${target.database}\`.\`${table}\`\nLIMIT 100`
       store.seedStatement({
@@ -151,9 +176,16 @@ async function dwBridgeHandle(detail, deps) {
       const title = String(detail.title ?? '').trim() || 'SQL'
       await dwBridgeEnsureRoot(store, root, deadline)
       const state = store.getState()
-      const databases = dwBridgeDatabases(state)
-      if (databases.length === 0) {
+      const allDatabases = dwBridgeDatabases(state)
+      if (allDatabases.length === 0) {
         dwBridgeRespond(id, action, { ok: false, reason: 'no-datasource' })
+        return
+      }
+      // 点名了环境就只在这个环境里挑库；空着表示整条资源树都能挑（老行为）。
+      const wantedEnv = typeof detail.env === 'string' ? detail.env.trim() : ''
+      const databases = wantedEnv === '' ? allDatabases : allDatabases.filter((entry) => entry.env === wantedEnv)
+      if (databases.length === 0) {
+        dwBridgeRespond(id, action, { ok: false, reason: 'env-not-found', env: wantedEnv })
         return
       }
       const schema = typeof detail.schema === 'string' ? detail.schema.trim() : ''

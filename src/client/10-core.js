@@ -348,6 +348,8 @@ function dwCreateStore(translate) {
     refreshing: false,
     project: null,
     environments: [],
+    /** 发现结果给「默认环境」的名字；桥接列环境时用它标出默认项。 */
+    defaultEnv: '',
     warnings: [],
     discoveryError: '',
     discoveryMs: 0,
@@ -677,6 +679,7 @@ function dwCreateStore(translate) {
           refreshing: false,
           project: discovery.project ?? null,
           environments,
+          defaultEnv,
           warnings: Array.isArray(discovery.warnings) ? discovery.warnings : [],
           discoveryMs: Date.now() - startedAt,
           fromCache: discovery.cached === true,

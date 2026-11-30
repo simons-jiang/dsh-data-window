@@ -19,8 +19,10 @@ window.dispatchEvent(new CustomEvent('dsh-data-window:request', {
   detail: {
     v: 1,
     id: crypto.randomUUID(),
-    action: 'openTable' | 'openSql',
+    action: 'environments' | 'openTable' | 'openSql',
     root: '/absolute/workspace/path',
+    // openTable / openSql：用户先选过环境就带上；空着按下面的旧规则挑
+    env: 'dev1',
     // openTable
     schema: 'bw_order',        // @TableName("schema.table") 时有
     table: 'after_sale_order',
@@ -32,9 +34,39 @@ window.dispatchEvent(new CustomEvent('dsh-data-window:request', {
 ```
 
 - `root` 必须是绝对路径；数据窗口会**永久切换**到该工作区（和手动切换工作区一致）。
+- `environments`：只查不跳转，返回这个工作区发现到的环境（见下一节「先选环境」）。
 - `openTable`：定位表所在库，打开/聚焦该表的专属标签，追加并**执行**一条基础查询 `SELECT * FROM \`schema\`.\`table\` LIMIT 100`。
 - `openSql`：打开/聚焦以 `title` 命名的标签，把 SQL **粘贴**进编辑器并聚焦；不自动执行（Mapper SQL 通常带 `#{...}` 与动态片段）。
 - 请求串行处理，避免工作区切换与发现过程互相竞争。
+
+## 先选环境（`environments` + `env`）
+
+一个工作区可能配了多套环境（dev / test / prod…）。调用方**跳转前**先问一次：
+
+```js
+// 1) 问环境
+dispatch({ v: 1, id, action: 'environments', root: '/abs/ws' })
+// 回执
+{ v: 1, id, action: 'environments', ok: true, root: '/abs/ws',
+  defaultEnv: 'dev1',
+  environments: [
+    { env: 'dev1', label: '开发', databaseCount: 6, default: true },
+    { env: 'test', label: '测试', databaseCount: 4, default: false },
+  ] }
+```
+
+调用方按条数决定：0 或 1 套直接用（1 套时带上它的 `env` 也行），多套就弹列表让用户选，
+然后把选中的 `env` 一并带上做 `openTable` / `openSql`。
+
+```js
+dispatch({ v: 1, id, action: 'openTable', root, env: 'test', schema, table })
+```
+
+- `environments` 和 `openTable` 一样会切到该工作区（不然报的是别的项目的环境），
+  只是**不打开标签、不执行 SQL**；用户取消列表时工作区已经切过去了，属于预期。
+- 带了 `env` 就**只在这个环境里**找表/挑库：这个环境没有表时回执 `env-not-found`
+  （带 `env` 与全部 `candidates`），不会悄悄换到别的环境。
+- 不带 `env` 时保持原来的顺序（候选第一个；`openSql` 优先本项目发现的库）。
 
 ## 回执
 
@@ -63,6 +95,7 @@ window.dispatchEvent(new CustomEvent('dsh-data-window:response', {
 | `workspace-timeout` / `discovery-failed` | 工作区发现未完成或失败 |
 | `no-datasource` | 工作区没有解析到数据源 |
 | `table-not-found` | 所有已配置库里都没有这张表 |
+| `env-not-found` | 点名了 `env`，但这个环境里没有这张表/没有库（回执带 `env`，`openTable` 还带 `candidates`） |
 | `query-failed` | 基础查询执行失败（`error` 带原始信息） |
 | `unknown-action` / `timeout` | 未知动作 / 调用方等待超时 |
 
