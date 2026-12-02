@@ -1,7 +1,7 @@
 # dsh-data-window
 
-A DataGrip-style database window for DeepSeek Harness. For a normal project it asks
-for no connection at all: it reads the workspace's own Spring/Nacos configuration,
+A database window for DeepSeek Harness. For a normal project it asks for no
+connection at all: it reads the workspace's own Spring/Nacos configuration,
 resolves each environment's host and credentials from the local Nacos snapshot
 cache, and adds it to one browsable tree shared by every workspace, plus one
 read-only SQL workbench per database. When a project's configuration cannot be resolved, a model or the user
@@ -42,7 +42,7 @@ connection before it enters the tree.
   primary key, nullability and comment. One button reveals every schema on an
   instance, not only the configured ones. The column is draggable, and a
 double-click on the divider restores its default width.
-- **Editor with DataGrip-style colouring** — keywords, data types, functions,
+- **Editor with SQL colouring** — keywords, data types, functions,
   strings, numbers, constants, variables and comments each get their own colour, so
   the language stands apart from the table and column names you wrote; typing
   suggests tables, columns and keywords, `alias.` narrows to that table's columns;
@@ -60,9 +60,9 @@ double-click on the divider restores its default width.
   put that reference into the chat composer when the chat input is open.
 - **Saved SQL and a favorites tab** — right-click a statement in the editor (or a
   console tab) and choose “Save SQL” to keep it under a unique name together with
-  its schema and table. The resource manager has two tabs like DataGrip's Database
-  window: the database tree and ★ Favorites, which groups the saved statements
-  schema → table → name; double-clicking one opens it in that schema's workbench.
+  its schema and table. The resource manager has two tabs: the database tree and
+  ★ Favorites, which groups the saved statements schema → table → name;
+  double-clicking one opens it in that schema's workbench.
   Typing `@` in the editor indexes them by name, and the chosen statement is
   inserted at the caret. Saving, renaming, copying and deleting never execute
   anything.

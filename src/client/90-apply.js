@@ -3,7 +3,7 @@
  *
  * Three seats and one mode:
  *
- *  - `main` (keyed `dsh-data-window:database`) — the DataGrip-style window itself.
+ *  - `main` (keyed `dsh-data-window:database`) — the database window itself.
  *  - `sidebar.footer.action` — one always-visible control beside Settings, so the
  *    window is reachable without hunting through the navigation column.
  *  - `conversation.header.leading` is deliberately left alone: it is a single seat

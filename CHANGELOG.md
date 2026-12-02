@@ -104,8 +104,8 @@
 
 ### Changed
 
-- The SQL palette separates system vocabulary from user names the way DataGrip's
-  Darcula scheme does: keywords orange, data types blue, built-in functions light
+- The SQL palette separates system vocabulary from user names the way the Darcula
+  scheme does: keywords orange, data types blue, built-in functions light
   blue, constants purple, strings green, numbers cyan, comments italic grey,
   variables muted purple; table and column identifiers keep the normal label
   colour. The word lists now cover DDL too (`PRIMARY KEY`, `DEFAULT`, `COLLATE`,
@@ -154,7 +154,7 @@
   statement under a unique name together with its schema and table. Entries live in
   one machine-wide 0600 file (`storages/dsh-data-window/favorites/favorites.json`),
   written atomically, and are shared by every workspace like the tree.
-- The resource manager is split into two tabs like DataGrip's Database window: a
+- The resource manager is split into two tabs: a
   **Databases** tab with the configured tree and a ★ **Favorites** tab that groups
   saved statements by schema and then table (with a count badge and its own reload
   button). Saving a statement switches to the favorites tab, expands its
@@ -414,7 +414,7 @@ First version.
 
 ### Client
 
-- DataGrip-style main-column window: explorer tree, one workbench tab per database,
+- Main-column window: explorer tree, one workbench tab per database,
   result grid, draggable editor/result split and a collapsible run log.
 - `F4` / `⌘/Ctrl + Shift + D` opens the selected table's create statement; the DDL
   document can be refreshed without closing it.

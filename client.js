@@ -1209,7 +1209,7 @@ const DW_CSS = `
   tab-size: 2;
 }
 /*
- * The SQL palette follows DataGrip's Darcula scheme: system words carry a colour
+ * The SQL palette gives the language its own colours: system words carry a colour
  * (keywords orange, types blue, functions light blue, constants purple) while table
  * and column identifiers stay in the normal label colour, so a statement separates
  * "the language" from "the user's names" at a glance.
@@ -3177,8 +3177,8 @@ function dwCreateStore(translate) {
     aiRunning: false,
     // tree
     filter: '',
-    // The resource manager has two tabs, like DataGrip's Database window: the
-    // configured tree and the saved statements. Both read the same filter.
+    // The resource manager has two tabs: the configured tree and the saved
+    // statements. Both read the same filter.
     treeTab: dwReadTreeTab(),
     expanded: new Set(),
     loadState: new Map(),
@@ -4182,9 +4182,9 @@ function dwCreateStore(translate) {
     /**
      * Run the workbench statement, or just the text the user selected.
      *
-     * DataGrip runs the selection; running the whole buffer while the user has a
-     * fragment selected sends several statements to MySQL, which answers with a
-     * confusing ER_PARSE_ERROR at the second one.
+     * A statement client runs the selection; running the whole buffer while the
+     * user has a fragment selected sends several statements to MySQL, which
+     * answers with a confusing ER_PARSE_ERROR at the second one.
      */
     async runActiveTab(statement) {
       const tab = state.tabs.find((entry) => entry.id === state.activeTab)
@@ -8147,8 +8147,8 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     && state.selectedNode !== undefined
     && (state.selectedNode.kind === 'table' || state.selectedNode.kind === 'view' || state.selectedNode.kind === 'database')
 
-  // The resource manager has two tabs, like DataGrip's Database window: the
-  // configured tree and the saved statements. The tab strip sits above the filter
+  // The resource manager has two tabs: the configured tree and the saved
+  // statements. The tab strip sits above the filter
   // so the same search applies to whichever list is showing.
   const treeTab = state.treeTab === 'favorites' ? 'favorites' : 'databases'
   const treeTabButton = (key, icon, label, count) => h('button', {
@@ -9842,7 +9842,7 @@ function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
  *
  * Three seats and one mode:
  *
- *  - `main` (keyed `dsh-data-window:database`) — the DataGrip-style window itself.
+ *  - `main` (keyed `dsh-data-window:database`) — the database window itself.
  *  - `sidebar.footer.action` — one always-visible control beside Settings, so the
  *    window is reachable without hunting through the navigation column.
  *  - `conversation.header.leading` is deliberately left alone: it is a single seat

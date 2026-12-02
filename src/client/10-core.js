@@ -439,8 +439,8 @@ function dwCreateStore(translate) {
     aiRunning: false,
     // tree
     filter: '',
-    // The resource manager has two tabs, like DataGrip's Database window: the
-    // configured tree and the saved statements. Both read the same filter.
+    // The resource manager has two tabs: the configured tree and the saved
+    // statements. Both read the same filter.
     treeTab: dwReadTreeTab(),
     expanded: new Set(),
     loadState: new Map(),
@@ -1444,9 +1444,9 @@ function dwCreateStore(translate) {
     /**
      * Run the workbench statement, or just the text the user selected.
      *
-     * DataGrip runs the selection; running the whole buffer while the user has a
-     * fragment selected sends several statements to MySQL, which answers with a
-     * confusing ER_PARSE_ERROR at the second one.
+     * A statement client runs the selection; running the whole buffer while the
+     * user has a fragment selected sends several statements to MySQL, which
+     * answers with a confusing ER_PARSE_ERROR at the second one.
      */
     async runActiveTab(statement) {
       const tab = state.tabs.find((entry) => entry.id === state.activeTab)

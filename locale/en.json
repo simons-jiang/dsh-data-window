@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Data window",
-    "description": "A DataGrip-style database window: the workspace's own configuration supplies each environment's host and credentials, so the tree shows instances, databases, tables and columns, F4 shows one table's create statement, and every database gets its own read-only SQL workbench.",
+    "description": "A database window: the workspace's own configuration supplies each environment's host and credentials, so the tree shows instances, databases, tables and columns, F4 shows one table's create statement, and every database gets its own read-only SQL workbench.",
     "detail": "docs/DETAIL.md"
   },
   "openPanel": "Data window",

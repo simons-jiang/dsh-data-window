@@ -546,8 +546,8 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     && state.selectedNode !== undefined
     && (state.selectedNode.kind === 'table' || state.selectedNode.kind === 'view' || state.selectedNode.kind === 'database')
 
-  // The resource manager has two tabs, like DataGrip's Database window: the
-  // configured tree and the saved statements. The tab strip sits above the filter
+  // The resource manager has two tabs: the configured tree and the saved
+  // statements. The tab strip sits above the filter
   // so the same search applies to whichever list is showing.
   const treeTab = state.treeTab === 'favorites' ? 'favorites' : 'databases'
   const treeTabButton = (key, icon, label, count) => h('button', {

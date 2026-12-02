@@ -511,7 +511,7 @@ const DW_CSS = `
   tab-size: 2;
 }
 /*
- * The SQL palette follows DataGrip's Darcula scheme: system words carry a colour
+ * The SQL palette gives the language its own colours: system words carry a colour
  * (keywords orange, types blue, functions light blue, constants purple) while table
  * and column identifiers stay in the normal label colour, so a statement separates
  * "the language" from "the user's names" at a glance.
