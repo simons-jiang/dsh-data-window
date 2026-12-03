@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.9] — 2026-12-03
+
+### Added
+
+- The SQL editor, the create-statement dialog and the resource tree wear the type
+  chosen in the code workspace: font family, code size, line height and tree size
+  all follow it, so a statement reads at the same size as the code beside it. The
+  panel listens to the `dsh-ide:font` event the code workspace publishes and reads
+  the same object from `localStorage['dsh-ide:font']` when it mounts later, so a
+  change made in its settings sheet lands immediately — no reload, no timer — and
+  the textarea and its highlight layer keep one shared line height, which is what
+  keeps them from drifting apart at a non-default size. Without the code workspace
+  (or before it has ever touched its font settings) no variable is applied and the
+  panel keeps the host's own monospace font and sizes; an older code workspace that
+  only writes `dsh-ide-window:v1` still works through that document.
+
 ## [0.1.8] — 2026-11-30
 
 ### Changed
