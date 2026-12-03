@@ -295,6 +295,8 @@ JOIN 的 INSERT 不做"取第一个表"或"单限定符推断"：结果行到底
 
 配色**不在本插件里选**：`dsh-ide-window` 是主题的所有者，它把选择发布成三个字符串——`localStorage['dsh-theme']`、`dsh-theme` window 事件、`<link id="dsh-theme-link">` 指向的 `/dsh-ide/theme?id=<id>` 样式表（样式只作用于 `[data-dsh-theme="<id>"]`）。本插件按 `dsh-git-window` 的同一套契约做**跟随者**：读取 id、把属性设在 `.dw-root` 上、监听事件即时换肤；id 为空就移除属性，回到 DSH 的 token。这样在代码工作区切主题，数据窗口立刻跟着变，不需要在这里再维护一份配色。
 
+**字体也跟随代码工作区**，走它 0.5.8 起发布的正式契约（`idePublishFont`）：window 事件 `dsh-ide:font` 带 `{ family, size, lineHeight, treeSize }`（`lineHeight` 是倍数），同时写进 `localStorage['dsh-ide:font']` 供后加载/刷新后用。本插件在 `.dw-root` 上发布 `--dw-font-mono`、`--dw-code-font-size`、`--dw-code-line-height`、`--dw-tree-font-size` 等变量，编辑器（textarea 与高亮层共用同一行高）、建表语句弹窗、运行日志与资源树因此和旁边的代码同一套字。行高在这里算成 **px** 而不是倍数：高亮层是盖在 textarea 上的一层 `<pre>`，两边必须取整到同一个值，否则叠出来的字会错行。事件覆盖同一文档里的即时更新（包括浮在窗口上的设置弹层），`storage` 事件覆盖另一个窗口改设置；面板重新挂载时再读一次存储，不依赖事件是否曾经到达。旧的 `localStorage['dsh-ide-window:v1']` 只作为老版本代码工作区的兜底。两个键都不存在（没装、或装了没改过）就不发布任何变量，规则退回宿主的 `--ds-font-family-code` 与原来的 12.5px/19px。**没有定时器**：早期靠轮询/按键兜底的实现都去掉了。
+
 ### 与代码工作区的联动
 
 代码工作区（`dsh-ide-window`）是独立 bundle，两个插件不能互相 import。桥用**窗口事件**：数据窗口激活时设置能力标记 `window.__DSH_DATA_WINDOW_BRIDGE__ = { v: 1 }`，并监听 `dsh-data-window:request`；代码工作区右键实体类（`@TableName`）发 `openTable`，右键 Mapper 方法发 `openSql`，数据窗口处理完回 `dsh-data-window:response`（带 `ok`/`reason`/`database`/`candidates`）。请求串行处理，避免工作区切换与发现竞争。

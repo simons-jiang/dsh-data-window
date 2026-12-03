@@ -486,6 +486,9 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
   // recolours this panel without a reload.
   const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
   useEffect(() => { dwWatchTheme() }, [])
+  // The type scale is owned by the code workspace too (05-fonts.js): the editor,
+  // the DDL dialog and the tree follow it, and fall back to the host's own sizes.
+  const fonts = useSyncExternalStore(dwSubscribeCodeFonts, dwCodeFonts, dwCodeFonts)
 
   // Every Workspace the shell knows, plus the current root when it is not a
   // registered Workspace yet (a directory picked by hand).
@@ -800,7 +803,12 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     ])
   }
 
-  return h('div', { className: 'dw-root', ref: panelRef, 'data-dsh-theme': themeId === '' ? undefined : themeId }, [
+  return h('div', {
+    className: 'dw-root',
+    ref: panelRef,
+    'data-dsh-theme': themeId === '' ? undefined : themeId,
+    style: dwFontStyle(fonts),
+  }, [
     h(DwStyles, { key: 'style' }),
     toolbar,
     h('div', { key: 'body', className: 'dw-body' }, [

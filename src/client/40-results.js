@@ -80,6 +80,7 @@ function dwIsNumericColumn(column) {
  */
 function DwHeaderTip({ column, left, top, onHide }) {
   const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
+  const fonts = useSyncExternalStore(dwSubscribeCodeFonts, dwCodeFonts, dwCodeFonts)
   const hideRef = useRef(onHide)
   hideRef.current = onHide
   useEffect(() => {
@@ -100,7 +101,7 @@ function DwHeaderTip({ column, left, top, onHide }) {
   return dwPortal(h('div', {
     className: 'dw-tip',
     'data-dsh-theme': themeId === '' ? undefined : themeId,
-    style: { left: `${left}px`, top: `${top}px` },
+    style: { ...dwFontStyle(fonts), left: `${left}px`, top: `${top}px` },
   }, [
     h('div', { key: 'n', className: 'dw-tip-name' }, String(column?.name ?? '')),
     type === '' ? null : h('div', { key: 't', className: 'dw-tip-type' }, type),

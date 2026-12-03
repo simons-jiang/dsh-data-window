@@ -188,6 +188,7 @@ function apply(ctx) {
   // is editable in the plugin's settings section.
   ctx.effect(() => {
     dwWatchTheme()
+    dwWatchCodeFonts()
     const onKey = (event) => {
       if (event.repeat === true) return
       if (globalThis.__dwShortcutRecording === true) return

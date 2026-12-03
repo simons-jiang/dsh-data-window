@@ -292,7 +292,7 @@ const DW_CSS = `
   display: flex;
   align-items: center;
   gap: 5px;
-  height: 23px;
+  height: var(--dw-row-height, 23px);
   padding: 0 8px 0 0;
   cursor: pointer;
   white-space: nowrap;
@@ -313,20 +313,20 @@ const DW_CSS = `
 }
 .dw-node-twisty-empty { visibility: hidden; }
 .dw-node-icon { flex: 0 0 auto; display: inline-flex; color: var(--dsw-alias-label-secondary, #8b919d); }
-.dw-node-label { flex: 1 1 auto; min-width: 26px; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+.dw-node-label { flex: 1 1 auto; min-width: 26px; overflow: hidden; text-overflow: ellipsis; font-size: var(--dw-tree-font-size, 12.5px); }
 .dw-node-detail {
   flex: 0 0 auto;
   max-width: 45%;
   padding-left: 8px;
   color: var(--dsw-alias-label-secondary, #8b919d);
-  font-size: 11px;
+  font-size: var(--dw-tree-detail-font-size, 11px);
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 0 1 auto;
 }
 .dw-node-env .dw-node-label { font-weight: 600; }
-.dw-node-column .dw-node-label { font-size: 12px; }
-.dw-node-column { height: 21px; }
+.dw-node-column .dw-node-label { font-size: var(--dw-tree-column-font-size, 12px); }
+.dw-node-column { height: var(--dw-column-row-height, 21px); }
 .dw-node-more .dw-node-label { color: var(--dsw-alias-label-secondary, #8b919d); font-style: italic; }
 .dw-node-error .dw-node-label { color: var(--dsw-alias-state-error-primary, #ef6b6b); }
 .dw-node-more {
@@ -466,9 +466,9 @@ const DW_CSS = `
   padding: 6px 6px 6px 10px;
   text-align: right;
   color: var(--dsw-alias-label-secondary, #6b7280);
-  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 12px;
-  line-height: 19px;
+  font-family: var(--dw-font-mono, var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace));
+  font-size: var(--dw-gutter-font-size, 12px);
+  line-height: var(--dw-code-line-height, 19px);
   user-select: none;
   overflow: hidden;
   opacity: .75;
@@ -482,9 +482,9 @@ const DW_CSS = `
   resize: none;
   background: transparent;
   color: var(--dsw-alias-label-primary, #e6e8ec);
-  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 12.5px;
-  line-height: 19px;
+  font-family: var(--dw-font-mono, var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace));
+  font-size: var(--dw-code-font-size, 12.5px);
+  line-height: var(--dw-code-line-height, 19px);
   white-space: pre;
   overflow: auto;
   tab-size: 2;
@@ -505,9 +505,9 @@ const DW_CSS = `
   white-space: pre;
   pointer-events: none;
   color: var(--dsw-alias-label-primary, #e6e8ec);
-  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 12.5px;
-  line-height: 19px;
+  font-family: var(--dw-font-mono, var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace));
+  font-size: var(--dw-code-font-size, 12.5px);
+  line-height: var(--dw-code-line-height, 19px);
   tab-size: 2;
 }
 /*
@@ -543,7 +543,7 @@ const DW_CSS = `
 .dw-complete-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
 .dw-complete-row:hover, .dw-complete-row.active { background: var(--dsw-alias-bg-overlay, #2f333b); }
 .dw-complete-row.active { outline: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #4b8bf5) 55%, transparent); }
-.dw-complete-label { flex: 1 1 auto; font-family: var(--ds-font-family-code, ui-monospace, Menlo, monospace); font-size: 12px; }
+.dw-complete-label { flex: 1 1 auto; font-family: var(--dw-font-mono, var(--ds-font-family-code, ui-monospace, Menlo, monospace)); font-size: 12px; }
 .dw-complete-detail { flex: 0 1 auto; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary, #8b919d); font-size: 10.5px; }
 .dw-complete-kind { flex: 0 0 auto; color: var(--dsw-alias-label-secondary, #8b919d); font-size: 10px; opacity: .8; }
 .dw-complete-empty {
@@ -666,7 +666,7 @@ const DW_CSS = `
   border: 1px solid var(--dsw-alias-border-l1, #31353d);
   background: var(--dsw-alias-bg-layer-1, #22242a);
   color: var(--dsw-alias-label-secondary, #8b919d);
-  font-family: var(--ds-font-family-code, ui-monospace, Menlo, monospace);
+  font-family: var(--dw-font-mono, var(--ds-font-family-code, ui-monospace, Menlo, monospace));
   font-size: 11px;
   text-align: left;
   white-space: pre-wrap;
@@ -674,7 +674,7 @@ const DW_CSS = `
 }
 .dw-error-text {
   color: var(--dsw-alias-state-error-primary, #ef6b6b);
-  font-family: var(--ds-font-family-code, ui-monospace, Menlo, monospace);
+  font-family: var(--dw-font-mono, var(--ds-font-family-code, ui-monospace, Menlo, monospace));
   font-size: 11.5px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -683,8 +683,8 @@ const DW_CSS = `
 .dw-ddl { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 .dw-ddl-body { flex: 1 1 auto; overflow: auto; margin: 0; padding: 10px 14px; }
 .dw-ddl-body code {
-  font-family: var(--ds-font-family-code, ui-monospace, Menlo, monospace);
-  font-size: 12px;
+  font-family: var(--dw-font-mono, var(--ds-font-family-code, ui-monospace, Menlo, monospace));
+  font-size: var(--dw-code-font-size, 12px);
   line-height: 1.65;
   white-space: pre;
   color: var(--dsw-alias-label-primary, #e6e8ec);
@@ -733,7 +733,7 @@ const DW_CSS = `
   flex: 1 1 auto;
   overflow: auto;
   padding: 4px 10px 8px;
-  font-family: var(--ds-font-family-code, ui-monospace, Menlo, monospace);
+  font-family: var(--dw-font-mono, var(--ds-font-family-code, ui-monospace, Menlo, monospace));
   font-size: 11.5px;
   line-height: 1.7;
 }

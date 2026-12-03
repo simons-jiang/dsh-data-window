@@ -77,6 +77,7 @@ function DwModal({ onClose, busy = false, className = undefined, label = undefin
   // The palette comes from the code workspace (05-theme.js); the sheet lives
   // outside the panel, so it has to carry the same attribute itself.
   const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
+  const fonts = useSyncExternalStore(dwSubscribeCodeFonts, dwCodeFonts, dwCodeFonts)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   const busyRef = useRef(busy)
@@ -119,6 +120,7 @@ function DwModal({ onClose, busy = false, className = undefined, label = undefin
   const sheet = h('div', {
     className: anchored ? 'dw-modal dw-modal-anchored' : 'dw-modal',
     'data-dsh-theme': themeId === '' ? undefined : themeId,
+    style: dwFontStyle(fonts),
     onClick: (event) => {
       // Only the backdrop closes: a click that bubbled out of the card is stopped
       // above, and a save in flight owns the dialog until it settles.
