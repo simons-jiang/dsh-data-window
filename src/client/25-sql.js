@@ -376,7 +376,14 @@ function dwSqlSuggestionKind(context) {
  * `schema` is the Host's map of the current database (`{ tables: [{ name,
  * columns: [{ name, type }] }] }`); without it the list degrades to keywords.
  */
-export function dwSqlCompletion(text, caret, schema) {
+export function dwSqlCompletion(text, caret, schema, tr) {
+  // 文案只有三个，缺 translator 时用英文兜底，保证函数单独被调用也不会露出 key。
+  const fallback = {
+    completeColumnCount: (values) => `${values?.count ?? 0} columns`,
+    completeReferenced: () => 'referenced',
+    completeKeyword: () => 'keyword',
+  }
+  const t = (key, values) => (typeof tr === 'function' ? tr(key, values) : (fallback[key] ?? (() => key))(values))
   const source = String(text ?? '')
   const position = Math.max(0, Math.min(Number(caret) || 0, source.length))
   const context = dwSqlCompletionPrefix(source, position)
@@ -406,8 +413,8 @@ export function dwSqlCompletion(text, caret, schema) {
       add(column.name, 'column', `${table.name}.${column.type ?? ''}`)
     }
   } else if (kind === 'table') {
-    for (const table of tables) add(table.name, 'table', `${table.columns?.length ?? 0} 列`)
-    for (const ref of refs) add(ref.table, 'table', '已引用')
+    for (const table of tables) add(table.name, 'table', t('completeColumnCount', { count: table.columns?.length ?? 0, s: (table.columns?.length ?? 0) === 1 ? '' : 's' }))
+    for (const ref of refs) add(ref.table, 'table', t('completeReferenced'))
   } else {
     if (kind === 'column' || kind === 'any') {
       for (const ref of refs) {
@@ -425,7 +432,7 @@ export function dwSqlCompletion(text, caret, schema) {
       }
     }
     if (kind !== 'column') {
-      for (const keyword of DW_SQL_KEYWORDS) add(keyword.toUpperCase(), 'keyword', '关键字')
+      for (const keyword of DW_SQL_KEYWORDS) add(keyword.toUpperCase(), 'keyword', t('completeKeyword'))
     }
   }
 

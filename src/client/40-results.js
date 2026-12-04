@@ -384,7 +384,7 @@ function DwResults({ store, state, tab, tr }) {
     result === undefined
       ? h('span', { key: 'idle' }, tr('resultIdle'))
       : h('span', { key: 'meta' }, [
-        h('b', { key: 'r', style: { color: 'var(--dsw-alias-state-success-primary)' } }, `${result.rowCount} ${tr('rows')}`),
+        h('b', { key: 'r', style: { color: 'var(--dsw-alias-state-success-primary)' } }, `${result.rowCount} ${tr('rows', { s: dwPluralSuffix(result.rowCount) })}`),
         h('span', { key: 'd' }, `  ·  ${dwDuration(result.elapsedMs)}`),
         result.truncated === true ? h('span', { key: 't', className: 'dw-log-warn' }, `  ·  ${tr('truncated')} ${result.limit}`) : null,
       ]),
@@ -454,7 +454,7 @@ function DwResults({ store, state, tab, tr }) {
             ? tr('countRowsFailed')
             : tab.totalCount === undefined
               ? tr('countRowsUnknown')
-              : tr('countRowsValue', { rows: Number(tab.totalCount).toLocaleString() })),
+              : tr('countRowsValue', { rows: Number(tab.totalCount).toLocaleString(), s: dwPluralSuffix(tab.totalCount) })),
       ]),
     h('span', { key: 'sp', className: 'dw-spacer' }),
     result !== undefined && (result.rows ?? []).length > 0

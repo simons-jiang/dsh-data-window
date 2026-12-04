@@ -344,5 +344,8 @@
   "log.favoriteInserted": "已插入收藏的 SQL：{name}",
   "log.favoriteCopied": "已复制收藏的 SQL：{name}",
   "log.favoriteRemoveFailed": "删除收藏失败：{message}",
-  "error.duplicateFavorite": "这个名称已经被收藏了，请换一个名称"
+  "error.duplicateFavorite": "这个名称已经被收藏了，请换一个名称",
+  "completeColumnCount": "{count} 列",
+  "completeReferenced": "已引用",
+  "completeKeyword": "关键字"
 }

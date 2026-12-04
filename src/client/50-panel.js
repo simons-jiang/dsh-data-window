@@ -530,7 +530,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       }),
       h('span', { key: 'path', className: 'dw-toolbar-path', title: state.root }, state.root),
     ]),
-    environments.length > 0 ? h('span', { key: 'envs', className: 'dw-badge', style: { marginLeft: 0 } }, `${environments.length} ${tr('environments')}`) : null,
+    environments.length > 0 ? h('span', { key: 'envs', className: 'dw-badge', style: { marginLeft: 0 } }, `${environments.length} ${tr('environments', { s: dwPluralSuffix(environments.length) })}`) : null,
     state.manual === true
       ? h('span', { key: 'manual', className: 'dw-badge', style: { marginLeft: 0 }, title: state.detected }, tr('manualWorkspace'))
       : null,

@@ -208,6 +208,11 @@ function dwRowCount(count) {
   return `${(value / 1000000).toFixed(2)}M`
 }
 
+/** 计数后面那个英文复数后缀；中文文案里没有 `{s}`，传了也不会出现。 */
+function dwPluralSuffix(count) {
+  return Number(count) === 1 ? '' : 's'
+}
+
 /** One line for the run log. */
 function dwLogEntry(level, text) {
   return { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: new Date(), level, text }
@@ -1424,6 +1429,7 @@ function dwCreateStore(translate) {
         if (typeof value.sql === 'string' && value.sql !== '') pushLog('sql', value.sql)
         pushLog('info', t('log.count', {
           rows: dwRowCount(value.total),
+          s: dwPluralSuffix(value.total),
           ms: dwDuration(value.elapsedMs),
         }))
         patch({
@@ -1495,6 +1501,7 @@ function dwCreateStore(translate) {
         pushLog('info', t('log.query', {
           database: tab.database,
           rows: value.rowCount,
+          s: dwPluralSuffix(value.rowCount),
           ms: dwDuration(value.elapsedMs),
           truncated: value.truncated === true ? t('log.truncatedSuffix', { limit: value.limit }) : '',
         }))
@@ -1555,7 +1562,7 @@ function dwCreateStore(translate) {
             }
             : entry)),
         })
-        pushLog('info', t('log.page', { page: Math.floor(target / size) + 1, rows: value.rowCount, ms: dwDuration(value.elapsedMs) }))
+        pushLog('info', t('log.page', { page: Math.floor(target / size) + 1, rows: value.rowCount, s: dwPluralSuffix(value.rowCount), ms: dwDuration(value.elapsedMs) }))
       } catch (error) {
         const message = dwExplainFailure(t, error)
         patch({

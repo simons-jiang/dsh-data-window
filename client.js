@@ -33,11 +33,11 @@ window.__ModuleLoader__.load({
     "copyDdl": "Copy",
     "refreshDdl": "Re-read the create statement",
     "openData": "Open rows",
-    "columns": "columns",
+    "columns": "column{s}",
     "resultIdle": "Not run yet",
     "resultHint": "Press ⌘/Ctrl + Enter in the editor to run the statement",
     "noRows": "The statement returned no rows",
-    "rows": "rows",
+    "rows": "row{s}",
     "truncated": "truncated to",
     "copy": "Copy",
     "limit": "Limit",
@@ -45,9 +45,9 @@ window.__ModuleLoader__.load({
     "noWorkspace": "No workspace",
     "loading": "Loading",
     "stateError": "Configuration could not be read",
-    "environments": "environments",
-    "envInstances": "instances",
-    "envDatabases": "databases",
+    "environments": "environment{s}",
+    "envInstances": "instance{s}",
+    "envDatabases": "database{s}",
     "pickWorkspace": "Choose a workspace",
     "refresh": "Reload",
     "refreshHint": "Re-read the workspace configuration and the Nacos cache",
@@ -78,7 +78,7 @@ window.__ModuleLoader__.load({
     "log.loadFailed": "{name}: {message}",
     "log.databasesFailed": "Could not list the databases of this instance: {message}",
     "log.ddl": "SHOW CREATE TABLE `{table}` · {ms}",
-    "log.query": "{database} · {rows} rows · {ms}{truncated}",
+    "log.query": "{database} · {rows} row{s} · {ms}{truncated}",
     "log.truncatedSuffix": " (capped at {limit})",
     "log.noStatement": "There is no statement to run",
     "log.copiedDdl": "Copied the create statement of {table}",
@@ -128,8 +128,8 @@ window.__ModuleLoader__.load({
     "countRowsUnknown": "— rows total",
     "countRowsRunning": "Counting…",
     "countRowsFailed": "Count failed",
-    "countRowsValue": "{rows} rows total",
-    "log.count": "Counted {rows} rows · {ms}",
+    "countRowsValue": "{rows} row{s} total",
+    "log.count": "Counted {rows} row{s} · {ms}",
     "settingsGroupDisplay": "Display",
     "settingsGroupStorage": "Storage",
     "settingsShortcuts": "Shortcuts",
@@ -243,7 +243,7 @@ window.__ModuleLoader__.load({
     "pagePrev": "Previous",
     "pageNext": "Next",
     "pageLabel": "Page {page} · {size} per page",
-    "log.page": "Page {page}: {rows} rows · {ms}",
+    "log.page": "Page {page}: {rows} row{s} · {ms}",
     "log.pageEnd": "No more rows: this is the last page",
     "editingCellHint": "Editing: Enter commits, Esc cancels",
     "menuCopyUpdate": "Copy UPDATE statement",
@@ -310,7 +310,7 @@ window.__ModuleLoader__.load({
     "log.ddlAll": "Read all create statements of {database}: {count} tables · {ms}",
     "log.copiedDdlAll": "Copied all create statements of {database} ({count} tables)",
     "favoritesTitle": "Favorites",
-    "favoritesCount": "saved",
+    "favoritesCount": "saved statement{s}",
     "favoritesEmptyHint": "No saved SQL yet. Right-click in the editor and choose “Save SQL”.",
     "favoritesReload": "Reload favorites",
     "favoriteNoTable": "No table",
@@ -350,6 +350,9 @@ window.__ModuleLoader__.load({
     "log.favoriteCopied": "Copied saved SQL: {name}",
     "log.favoriteRemoveFailed": "Deleting saved SQL failed: {message}",
     "error.duplicateFavorite": "That name is already taken by another saved statement",
+    "completeColumnCount": "{count} column{s}",
+    "completeReferenced": "referenced",
+    "completeKeyword": "keyword",
   }
   const DW_TEXT_ZH = {
     "openPanel": "数据窗口",
@@ -693,6 +696,9 @@ window.__ModuleLoader__.load({
     "log.favoriteCopied": "已复制收藏的 SQL：{name}",
     "log.favoriteRemoveFailed": "删除收藏失败：{message}",
     "error.duplicateFavorite": "这个名称已经被收藏了，请换一个名称",
+    "completeColumnCount": "{count} 列",
+    "completeReferenced": "已引用",
+    "completeKeyword": "关键字",
   }
 
 // ---- 00-css.js -----------------------------------------------------------
@@ -3144,6 +3150,11 @@ function dwRowCount(count) {
   return `${(value / 1000000).toFixed(2)}M`
 }
 
+/** 计数后面那个英文复数后缀；中文文案里没有 `{s}`，传了也不会出现。 */
+function dwPluralSuffix(count) {
+  return Number(count) === 1 ? '' : 's'
+}
+
 /** One line for the run log. */
 function dwLogEntry(level, text) {
   return { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: new Date(), level, text }
@@ -4360,6 +4371,7 @@ function dwCreateStore(translate) {
         if (typeof value.sql === 'string' && value.sql !== '') pushLog('sql', value.sql)
         pushLog('info', t('log.count', {
           rows: dwRowCount(value.total),
+          s: dwPluralSuffix(value.total),
           ms: dwDuration(value.elapsedMs),
         }))
         patch({
@@ -4431,6 +4443,7 @@ function dwCreateStore(translate) {
         pushLog('info', t('log.query', {
           database: tab.database,
           rows: value.rowCount,
+          s: dwPluralSuffix(value.rowCount),
           ms: dwDuration(value.elapsedMs),
           truncated: value.truncated === true ? t('log.truncatedSuffix', { limit: value.limit }) : '',
         }))
@@ -4491,7 +4504,7 @@ function dwCreateStore(translate) {
             }
             : entry)),
         })
-        pushLog('info', t('log.page', { page: Math.floor(target / size) + 1, rows: value.rowCount, ms: dwDuration(value.elapsedMs) }))
+        pushLog('info', t('log.page', { page: Math.floor(target / size) + 1, rows: value.rowCount, s: dwPluralSuffix(value.rowCount), ms: dwDuration(value.elapsedMs) }))
       } catch (error) {
         const message = dwExplainFailure(t, error)
         patch({
@@ -4616,7 +4629,7 @@ function dwBuildTree(state, tr, mode = 'databases') {
           // (`mysql-main`), so it is the one a user recognises; the hostname is
           // kept as the detail because it is what actually identifies the machine.
           label: instance.aliases?.[0] ?? instance.host,
-          detail: `${instance.databases.length} ${tr('envDatabases')}`,
+          detail: `${instance.databases.length} ${tr('envDatabases', { s: dwPluralSuffix(instance.databases.length) })}`,
           title: [
             instance.host + ':' + instance.port,
             instance.user,
@@ -4638,7 +4651,7 @@ function dwBuildTree(state, tr, mode = 'databases') {
         key: envKey,
         kind: 'env',
         label: environment.label,
-        detail: `${environment.instances.length} ${tr('envInstances')} · ${environment.databaseCount} ${tr('envDatabases')}`,
+        detail: `${environment.instances.length} ${tr('envInstances', { s: dwPluralSuffix(environment.instances.length) })} · ${environment.databaseCount} ${tr('envDatabases', { s: dwPluralSuffix(environment.databaseCount) })}`,
         env: environment.env,
         instanceCount: environment.instances.length,
         databaseCount: environment.databaseCount,
@@ -4713,9 +4726,12 @@ function dwNodeIconName(node) {
 }
 
 function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
+  // 节点文案是翻译出来的（「1 实例 · 1 库」），所以缓存的依赖里必须带语言：
+  // 切语言后面板会重绘，但没有这一项时树还是上一门语言的文字。
+  const localeId = typeof tr.localeId === 'function' ? tr.localeId() : ''
   const rows = useMemo(
     () => dwVisibleRows(state, tr),
-    [state.root, state.treeTab, state.environments, state.expanded, state.children, state.loadState, state.filter, state.favorites, state.favoritesError],
+    [state.root, state.treeTab, state.environments, state.expanded, state.children, state.loadState, state.filter, state.favorites, state.favoritesError, localeId],
   )
 
   // The editor can select a table the tree has scrolled away from (Cmd-click on a
@@ -5258,7 +5274,14 @@ function dwSqlSuggestionKind(context) {
  * `schema` is the Host's map of the current database (`{ tables: [{ name,
  * columns: [{ name, type }] }] }`); without it the list degrades to keywords.
  */
-function dwSqlCompletion(text, caret, schema) {
+function dwSqlCompletion(text, caret, schema, tr) {
+  // 文案只有三个，缺 translator 时用英文兜底，保证函数单独被调用也不会露出 key。
+  const fallback = {
+    completeColumnCount: (values) => `${values?.count ?? 0} columns`,
+    completeReferenced: () => 'referenced',
+    completeKeyword: () => 'keyword',
+  }
+  const t = (key, values) => (typeof tr === 'function' ? tr(key, values) : (fallback[key] ?? (() => key))(values))
   const source = String(text ?? '')
   const position = Math.max(0, Math.min(Number(caret) || 0, source.length))
   const context = dwSqlCompletionPrefix(source, position)
@@ -5288,8 +5311,8 @@ function dwSqlCompletion(text, caret, schema) {
       add(column.name, 'column', `${table.name}.${column.type ?? ''}`)
     }
   } else if (kind === 'table') {
-    for (const table of tables) add(table.name, 'table', `${table.columns?.length ?? 0} 列`)
-    for (const ref of refs) add(ref.table, 'table', '已引用')
+    for (const table of tables) add(table.name, 'table', t('completeColumnCount', { count: table.columns?.length ?? 0, s: (table.columns?.length ?? 0) === 1 ? '' : 's' }))
+    for (const ref of refs) add(ref.table, 'table', t('completeReferenced'))
   } else {
     if (kind === 'column' || kind === 'any') {
       for (const ref of refs) {
@@ -5307,7 +5330,7 @@ function dwSqlCompletion(text, caret, schema) {
       }
     }
     if (kind !== 'column') {
-      for (const keyword of DW_SQL_KEYWORDS) add(keyword.toUpperCase(), 'keyword', '关键字')
+      for (const keyword of DW_SQL_KEYWORDS) add(keyword.toUpperCase(), 'keyword', t('completeKeyword'))
     }
   }
 
@@ -5666,7 +5689,7 @@ function dwBuildFavoriteRows(favorites, tr) {
           key: dwNodeKey('favoriteTable', databaseName, tableKey),
           kind: 'favoriteTable',
           label: tableKey === '' ? tr('favoriteNoTable') : group.table,
-          detail: `${leaves.length} ${tr('favoritesCount')}`,
+          detail: `${leaves.length} ${tr('favoritesCount', { s: dwPluralSuffix(leaves.length) })}`,
           title: `${databaseName}${tableKey === '' ? '' : `.${group.table}`}`,
           database: databaseName,
           table: group.table,
@@ -5679,7 +5702,7 @@ function dwBuildFavoriteRows(favorites, tr) {
         key: dwNodeKey('favoriteDatabase', databaseName),
         kind: 'favoriteDatabase',
         label: databaseName,
-        detail: `${statementCount} ${tr('favoritesCount')}`,
+        detail: `${statementCount} ${tr('favoritesCount', { s: dwPluralSuffix(statementCount) })}`,
         title: `${tr('favoritesTitle')} · ${databaseName}`,
         database: databaseName,
       },
@@ -6245,7 +6268,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
   const refreshCompletion = (text, caret) => {
     const area = areaRef.current
     if (area === null) return
-    const result = dwSqlCompletion(text, caret, schema)
+    const result = dwSqlCompletion(text, caret, schema, tr)
     const afterDot = /[A-Za-z0-9_$`]\.$/.test(text.slice(0, caret))
     if (result.items.length === 0 || (result.prefix === '' && !afterDot)) {
       setCompletion(null)
@@ -7348,7 +7371,7 @@ function DwResults({ store, state, tab, tr }) {
     result === undefined
       ? h('span', { key: 'idle' }, tr('resultIdle'))
       : h('span', { key: 'meta' }, [
-        h('b', { key: 'r', style: { color: 'var(--dsw-alias-state-success-primary)' } }, `${result.rowCount} ${tr('rows')}`),
+        h('b', { key: 'r', style: { color: 'var(--dsw-alias-state-success-primary)' } }, `${result.rowCount} ${tr('rows', { s: dwPluralSuffix(result.rowCount) })}`),
         h('span', { key: 'd' }, `  ·  ${dwDuration(result.elapsedMs)}`),
         result.truncated === true ? h('span', { key: 't', className: 'dw-log-warn' }, `  ·  ${tr('truncated')} ${result.limit}`) : null,
       ]),
@@ -7418,7 +7441,7 @@ function DwResults({ store, state, tab, tr }) {
             ? tr('countRowsFailed')
             : tab.totalCount === undefined
               ? tr('countRowsUnknown')
-              : tr('countRowsValue', { rows: Number(tab.totalCount).toLocaleString() })),
+              : tr('countRowsValue', { rows: Number(tab.totalCount).toLocaleString(), s: dwPluralSuffix(tab.totalCount) })),
       ]),
     h('span', { key: 'sp', className: 'dw-spacer' }),
     result !== undefined && (result.rows ?? []).length > 0
@@ -8330,7 +8353,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       }),
       h('span', { key: 'path', className: 'dw-toolbar-path', title: state.root }, state.root),
     ]),
-    environments.length > 0 ? h('span', { key: 'envs', className: 'dw-badge', style: { marginLeft: 0 } }, `${environments.length} ${tr('environments')}`) : null,
+    environments.length > 0 ? h('span', { key: 'envs', className: 'dw-badge', style: { marginLeft: 0 } }, `${environments.length} ${tr('environments', { s: dwPluralSuffix(environments.length) })}`) : null,
     state.manual === true
       ? h('span', { key: 'manual', className: 'dw-badge', style: { marginLeft: 0 }, title: state.detected }, tr('manualWorkspace'))
       : null,

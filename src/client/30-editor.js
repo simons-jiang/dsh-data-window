@@ -397,7 +397,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
   const refreshCompletion = (text, caret) => {
     const area = areaRef.current
     if (area === null) return
-    const result = dwSqlCompletion(text, caret, schema)
+    const result = dwSqlCompletion(text, caret, schema, tr)
     const afterDot = /[A-Za-z0-9_$`]\.$/.test(text.slice(0, caret))
     if (result.items.length === 0 || (result.prefix === '' && !afterDot)) {
       setCompletion(null)

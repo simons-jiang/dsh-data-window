@@ -64,7 +64,7 @@ function dwBuildTree(state, tr, mode = 'databases') {
           // (`mysql-main`), so it is the one a user recognises; the hostname is
           // kept as the detail because it is what actually identifies the machine.
           label: instance.aliases?.[0] ?? instance.host,
-          detail: `${instance.databases.length} ${tr('envDatabases')}`,
+          detail: `${instance.databases.length} ${tr('envDatabases', { s: dwPluralSuffix(instance.databases.length) })}`,
           title: [
             instance.host + ':' + instance.port,
             instance.user,
@@ -86,7 +86,7 @@ function dwBuildTree(state, tr, mode = 'databases') {
         key: envKey,
         kind: 'env',
         label: environment.label,
-        detail: `${environment.instances.length} ${tr('envInstances')} · ${environment.databaseCount} ${tr('envDatabases')}`,
+        detail: `${environment.instances.length} ${tr('envInstances', { s: dwPluralSuffix(environment.instances.length) })} · ${environment.databaseCount} ${tr('envDatabases', { s: dwPluralSuffix(environment.databaseCount) })}`,
         env: environment.env,
         instanceCount: environment.instances.length,
         databaseCount: environment.databaseCount,
@@ -161,9 +161,12 @@ function dwNodeIconName(node) {
 }
 
 function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
+  // 节点文案是翻译出来的（「1 实例 · 1 库」），所以缓存的依赖里必须带语言：
+  // 切语言后面板会重绘，但没有这一项时树还是上一门语言的文字。
+  const localeId = typeof tr.localeId === 'function' ? tr.localeId() : ''
   const rows = useMemo(
     () => dwVisibleRows(state, tr),
-    [state.root, state.treeTab, state.environments, state.expanded, state.children, state.loadState, state.filter, state.favorites, state.favoritesError],
+    [state.root, state.treeTab, state.environments, state.expanded, state.children, state.loadState, state.filter, state.favorites, state.favoritesError, localeId],
   )
 
   // The editor can select a table the tree has scrolled away from (Cmd-click on a
