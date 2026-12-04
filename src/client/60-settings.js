@@ -16,6 +16,7 @@ function DwSettingsSection({ translate, store }) {
   const [recording, setRecording] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [recordError, setRecordError] = useState('')
+
   const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
   const binding = prefs.shortcutOpen ?? dwDefaultOpenShortcut()
   useEffect(() => { dwWatchTheme() }, [])

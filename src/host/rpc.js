@@ -17,7 +17,8 @@ import { ManualStore, manualEnvironments, normalizeManualEntry } from './manual.
 import { stableId } from './discovery.js'
 import { RememberedStore } from './remembered.js'
 import { buildSharedTree } from './shared.js'
-import { DataGateway, ReadOnlyViolation } from './mysql.js'
+import { DataGateway, ReadOnlyViolation, assertReadOnly, buildCountStatement, quoteIdentifier, stripTrailingLimit } from './mysql.js'
+import { YearningClient, YearningError } from './yearning.js'
 
 /** Payload ceiling for one request. */
 export const MAX_BODY_BYTES = 4 * 1024 * 1024
@@ -68,6 +69,13 @@ export class DataController {
       gateway: this.gateway,
       config: this.config,
     })
+    // Yearning is a second channel, not a second source of truth: it shares the
+    // storage directory so its 0600 credential file sits with the rest.
+    // Every manual entry of kind `yearning` is one connection and one environment,
+    // so a production instance and a pre-production one coexist in the same tree.
+    // Each keeps its own client (and therefore its own token).
+    this.yearningClients = new Map()
+    this.yearningEnvs = new Map()
     this.pending = new Map()
   }
 
@@ -188,7 +196,7 @@ export class DataController {
    * @param targets its own connection targets (the union's credentials come from
    *   every cache, so this is the most recent word on this workspace's hosts)
    */
-  withSharedTree(root, payload, targets) {
+  async withSharedTree(root, payload, targets) {
     const tree = buildSharedTree({
       caches: this.cache.list().filter((document) => document.root !== root),
       current: payload,
@@ -198,13 +206,105 @@ export class DataController {
       envOrder: this.config.envOrder,
     })
     this.gateway.setTargets(tree.targets)
+    // Yearning is one more environment in the same tree: its address and account
+    // are Yearning's, and its databases are exactly the ones it lets this account
+    // query. It is appended, never merged into a discovered env, because ids and
+    // permissions come from a different authority.
+    const yearly = await this.yearningEnvironments()
+    const environments = yearly.length === 0 ? tree.environments : [...tree.environments, ...yearly]
     return {
       ...payload,
-      environments: tree.environments,
+      environments,
       focus: tree.focus,
       shared: true,
       defaultEnv: payload.defaultEnv ?? tree.focus.envs[0],
     }
+  }
+
+  /** One parsed `y:<sourceId>:<database>` id, or null when it is a direct id. */
+  static parseYearningId(id) {
+    const text = String(id ?? '')
+    if (!text.startsWith('y:')) return null
+    // `y:<entryId>|<sourceId>|<database>`: the entry id itself contains colons
+    // (`m:…`), so the separators inside the id are pipes.
+    const parts = text.slice(2).split('|')
+    if (parts.length < 3) return null
+    const entryId = parts[0]
+    const sourceId = parts[1]
+    const database = parts.slice(2).join('|')
+    if (entryId === '' || sourceId === '' || database === '') return null
+    return { entryId, sourceId, database }
+  }
+
+  /**
+   * Every Yearning environment, cached per connection for a minute.
+   *
+   * One environment per manual entry: the same tree holds a production instance and
+   * a pre-production one without merging their databases. Reading one costs a login
+   * plus one call per datasource, so the result is reused for a minute; a failing
+   * connection reuses its last good value (or shows nothing) instead of breaking the
+   * rest of the tree.
+   */
+  async yearningEnvironments() {
+    const entries = this.yearningEntries()
+    const out = []
+    for (const entry of entries) {
+      const cached = this.yearningEnvs.get(entry.id)
+      if (cached !== undefined && Date.now() - cached.at < 60000) {
+        out.push(cached.value)
+        continue
+      }
+      try {
+        const client = this.yearningClient(entry.id)
+        const sources = await client.sources()
+        const secure = entry.baseUrl.startsWith('https:')
+        const host = entry.baseUrl.replace(/^https?:\/\//, '')
+        const instances = []
+        for (const source of sources) {
+          const databases = await client.databases(source.sourceId)
+          instances.push({
+            id: `yi:${entry.id}|${source.sourceId}`,
+            host,
+            port: secure ? 443 : 80,
+            label: source.source,
+            aliases: [source.source],
+            user: entry.username,
+            manual: true,
+            yearning: true,
+            entryId: entry.id,
+            databases: databases.map((name) => ({
+              name,
+              id: `y:${entry.id}|${source.sourceId}|${name}`,
+              discovered: true,
+              configured: false,
+            })),
+          })
+        }
+        const value = {
+          env: `yearning:${entry.id}`,
+          label: entry.label,
+          instances,
+          databaseCount: instances.reduce((total, instance) => total + instance.databases.length, 0),
+          // User-added, so the tree offers rename and remove on it like any other
+          // manual environment.
+          manual: true,
+          rule: false,
+          yearning: true,
+          entryId: entry.id,
+          // Shown by the tree's "environment properties" dialog; never a password.
+          baseUrl: entry.baseUrl,
+          account: entry.username,
+          loginType: entry.loginType,
+          version: client.apiVersion ?? 'v3',
+        }
+        this.yearningEnvs.set(entry.id, { at: Date.now(), value })
+        out.push(value)
+      } catch (error) {
+        void error
+        if (cached !== undefined) out.push(cached.value)
+      }
+    }
+    return out
   }
 
   /** Remember one database the user opened from an instance's full list. */
@@ -291,6 +391,35 @@ export class DataController {
     }
     const entry = normalizeManualEntry(submitted)
     if (entry === undefined) throw new RouteFailure(400, 'invalid-connection', 'host, port and user are required')
+    if (entry.kind === 'yearning') {
+      // Prove the address and account the same way a MySQL entry is proven: a typo
+      // should fail here, not become an environment that never lists anything.
+      const probe = new YearningClient({ provider: () => ({ ...entry }) })
+      try {
+        await probe.login()
+      } catch (error) {
+        throw yearningRouteFailure(error)
+      }
+      // Login is what the save must prove. Listing datasources can fail for reasons
+      // that are not the connection's fault (an instance without a query flow for
+      // this account answers "环境没有添加流程"), and refusing to save then would hide
+      // the connection the user just typed correctly. The warning travels back with
+      // the entry so the dialog can say what still needs configuring in Yearning.
+      let sources = []
+      let warning = ''
+      try {
+        sources = await probe.sources()
+      } catch (error) {
+        warning = error?.message ?? String(error)
+      }
+      this.manual.upsert(root, entry)
+      return {
+        entry: { ...entry, password: undefined },
+        sources: sources.length,
+        warning,
+        environments: manualEnvironments(this.manual.load(root).entries).environments,
+      }
+    }
     const probeId = `m:${entry.id.slice(2)}:probe`
     try {
       this.gateway.addTargets(new Map([[probeId, {
@@ -411,6 +540,163 @@ export class DataController {
     }
   }
 
+  /** Every manually added Yearning connection, in the order they were saved. */
+  yearningEntries() {
+    const entries = this.manual.load('').entries
+    return (Array.isArray(entries) ? entries : []).filter((entry) => entry.kind === 'yearning')
+  }
+
+  /** The client of one connection, rebuilt when its credentials change. */
+  yearningClient(entryId) {
+    const entry = this.yearningEntries().find((candidate) => candidate.id === entryId)
+    if (entry === undefined) {
+      throw new YearningError('yearning-not-configured', 'that Yearning connection is no longer configured', 409)
+    }
+    const key = [entry.baseUrl, entry.username, entry.password, entry.loginType].join('\u0000')
+    let slot = this.yearningClients.get(entry.id)
+    if (slot === undefined || slot.key !== key) {
+      const config = { baseUrl: entry.baseUrl, username: entry.username, password: entry.password, loginType: entry.loginType }
+      slot = { key, client: new YearningClient({ provider: () => ({ ...config }) }) }
+      this.yearningClients.set(entry.id, slot)
+      this.yearningEnvs.delete(entry.id)
+    }
+    return slot.client
+  }
+
+  /**
+   * The values a query application has to pick from, read with the credentials the
+   * form currently holds.
+   *
+   * Nothing is saved here: the probe lives for this call only, so the add dialog can
+   * offer 环境/数据源/库 as choices without the plugin inventing them or writing a
+   * half-configured connection to disk.
+   */
+  async yearningCatalog(payload = {}) {
+    const raw = payload.entry ?? {}
+    const step = String(payload.step ?? 'sources')
+    const credentials = {
+      baseUrl: String(raw.baseUrl ?? ''),
+      username: String(raw.username ?? ''),
+      password: String(raw.password ?? ''),
+      loginType: raw.loginType === 'general' ? 'general' : 'ldap',
+    }
+    const probe = new YearningClient({ provider: () => ({ ...credentials }) })
+    try {
+      const version = await probe.version()
+      if (step === 'idcs') return { version, idcs: version === 'v2' ? await probe.idcs() : [] }
+      if (step === 'sources') {
+        const sources = await probe.sources()
+        return {
+          version,
+          sources: sources.map((item) => ({ source: item.source, sourceId: item.sourceId, idc: item.idc ?? '', assigned: item.assigned ?? [] })),
+        }
+      }
+      if (step === 'databases') {
+        return { version, databases: await probe.databases(String(payload.sourceId ?? '')) }
+      }
+      throw new RouteFailure(400, 'invalid-request', 'unknown catalog step')
+    } catch (error) {
+      throw yearningRouteFailure(error)
+    }
+  }
+
+  /** What the Client may know about the Yearning connections: never a password. */
+  yearningStatus() {
+    const entries = this.yearningEntries()
+    return {
+      configured: entries.length > 0,
+      connections: entries.map((entry) => ({
+        id: entry.id,
+        label: entry.label,
+        baseUrl: entry.baseUrl,
+        username: entry.username,
+        loginType: entry.loginType,
+      })),
+    }
+  }
+
+  /** Tables of one Yearning database, in the gateway's shape. */
+  async yearlyTables(id) {
+    const parsed = DataController.parseYearningId(id)
+    if (parsed === null) throw new RouteFailure(400, 'invalid-target', 'not a Yearning database')
+    const names = await this.yearningClient(parsed.entryId).tables(parsed.sourceId, parsed.database)
+    return {
+      tables: names.map((name) => ({ name, kind: 'table', comment: '', rows: 0, engine: '' })),
+      elapsedMs: 0,
+    }
+  }
+
+  /** Columns of one Yearning table, in the gateway's shape. */
+  async yearlyColumns(id, table) {
+    const parsed = DataController.parseYearningId(id)
+    if (parsed === null) throw new RouteFailure(400, 'invalid-target', 'not a Yearning database')
+    const columns = await this.yearningClient(parsed.entryId).fields(parsed.sourceId, parsed.database, String(table ?? ''))
+    return { columns }
+  }
+
+  /**
+   * The autocomplete map of one Yearning database.
+   *
+   * Only table names come back: Yearning charges one call per table for its
+   * columns, and a database with ninety tables is not worth ninety calls on the
+   * first keystroke. Column completion therefore stays empty on this channel.
+   */
+  async yearlySchema(id) {
+    const parsed = DataController.parseYearningId(id)
+    if (parsed === null) throw new RouteFailure(400, 'invalid-target', 'not a Yearning database')
+    const names = await this.yearningClient(parsed.entryId).tables(parsed.sourceId, parsed.database)
+    return {
+      database: parsed.database,
+      tables: names.map((name) => ({ name, columns: [] })),
+      truncated: false,
+      elapsedMs: 0,
+    }
+  }
+
+  /** `SHOW CREATE TABLE` over the Yearning channel. */
+  async yearlyDdl(id, table) {
+    const parsed = DataController.parseYearningId(id)
+    if (parsed === null) throw new RouteFailure(400, 'invalid-target', 'not a Yearning database')
+    const name = String(table ?? '')
+    const statement = `SHOW CREATE TABLE ${quoteIdentifier(parsed.database)}.${quoteIdentifier(name)}`
+    const result = await this.yearningClient(parsed.entryId).query({
+      sourceId: parsed.sourceId,
+      schema: parsed.database,
+      sql: statement,
+      limit: 10,
+    })
+    const columns = await this.yearlyColumns(id, name).catch(() => ({ columns: [] }))
+    return {
+      table: name,
+      database: parsed.database,
+      ddl: String(result.rows?.[0]?.[1] ?? ''),
+      statementTime: result.elapsedMs,
+      columns: columns.columns,
+    }
+  }
+
+  /** Row count of one statement over the Yearning channel. */
+  async yearlyCount(id, sql) {
+    const parsed = DataController.parseYearningId(id)
+    if (parsed === null) throw new RouteFailure(400, 'invalid-target', 'not a Yearning database')
+    const statement = assertReadOnly(sql)
+    const normalized = stripTrailingLimit(statement.trim().replace(/;+\s*$/, ''))
+    if (!/^(select|with)\b/i.test(normalized)) {
+      const error = new Error('count-unsupported')
+      error.code = 'count-unsupported'
+      throw error
+    }
+    const counted = buildCountStatement(normalized) ?? `SELECT COUNT(*) AS total FROM (${normalized}) AS dw_count`
+    const result = await this.yearningClient(parsed.entryId).query({
+      sourceId: parsed.sourceId,
+      schema: parsed.database,
+      sql: counted,
+      limit: 1,
+    })
+    return { total: Number(result.rows?.[0]?.[0] ?? 0), elapsedMs: result.elapsedMs }
+  }
+
+
   /** Ask the configured model to optimize one statement (advisory, never executed). */
   async optimizeSql(payload = {}) {
     try {
@@ -430,10 +716,14 @@ export class DataController {
         return this.discover(payload)
       case 'models':
         return this.ai.models()
+      case 'yearningStatus':
+        return this.yearningStatus()
       case 'aiDiscover':
         return this.aiDiscover(payload)
       case 'optimizeSql':
         return this.optimizeSql(payload)
+      case 'yearningCatalog':
+        return this.yearningCatalog(payload)
       case 'manualSave':
         return this.manualSave(payload)
       case 'savedConnections':
@@ -461,11 +751,17 @@ export class DataController {
       case 'databases':
         return this.gateway.listDatabases(payload.id)
       case 'tables':
-        return this.gateway.listTables(payload.id)
+        return DataController.parseYearningId(payload.id) === null
+          ? this.gateway.listTables(payload.id)
+          : this.rethrowYearning(() => this.yearlyTables(payload.id))
       case 'columns':
-        return this.gateway.listColumns(payload.id, payload.table)
+        return DataController.parseYearningId(payload.id) === null
+          ? this.gateway.listColumns(payload.id, payload.table)
+          : this.rethrowYearning(() => this.yearlyColumns(payload.id, payload.table))
       case 'schema':
-        return this.gateway.schemaMap(payload.id)
+        return DataController.parseYearningId(payload.id) === null
+          ? this.gateway.schemaMap(payload.id)
+          : this.rethrowYearning(() => this.yearlySchema(payload.id))
       case 'findTable':
         return this.findTable(payload)
       case 'consoles':
@@ -473,11 +769,25 @@ export class DataController {
       case 'saveConsoles':
         return this.consoles.save(payload.root, payload.value)
       case 'ddl':
-        return this.gateway.showCreate(payload.id, payload.table)
+        return DataController.parseYearningId(payload.id) === null
+          ? this.gateway.showCreate(payload.id, payload.table)
+          : this.rethrowYearning(() => this.yearlyDdl(payload.id, payload.table))
       case 'count':
-        return this.gateway.countRows(payload.id, payload.sql)
-      case 'query':
-        return this.gateway.run(payload.id, payload.sql, { limit: payload.limit ?? this.config.defaultLimit })
+        return DataController.parseYearningId(payload.id) === null
+          ? this.gateway.countRows(payload.id, payload.sql)
+          : this.rethrowYearning(() => this.yearlyCount(payload.id, payload.sql))
+      case 'query': {
+        const parsed = DataController.parseYearningId(payload.id)
+        if (parsed === null) {
+          return this.gateway.run(payload.id, payload.sql, { limit: payload.limit ?? this.config.defaultLimit })
+        }
+        return this.rethrowYearning(() => this.yearningClient(parsed.entryId).query({
+          sourceId: parsed.sourceId,
+          schema: parsed.database,
+          sql: payload.sql,
+          limit: payload.limit ?? this.config.defaultLimit,
+        }))
+      }
       case 'forget':
         return { forgotten: await this.gateway.forget(payload.id) }
       case 'config':
@@ -492,9 +802,24 @@ export class DataController {
     }
   }
 
+  /** Run one Yearning-backed action and translate its failure like the rest. */
+  async rethrowYearning(task) {
+    try {
+      return await task()
+    } catch (error) {
+      throw yearningRouteFailure(error)
+    }
+  }
+
   async close() {
     await this.gateway.close()
   }
+}
+
+/** Turn one Yearning failure into the status and code the route answers with. */
+function yearningRouteFailure(error) {
+  if (error instanceof YearningError) return new RouteFailure(error.status ?? 502, error.code, error.message)
+  return new RouteFailure(502, 'yearning-failed', error?.message ?? String(error))
 }
 
 /** A failure with an HTTP status the route maps directly. */

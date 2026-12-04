@@ -91,6 +91,17 @@ function dwBuildTree(state, tr, mode = 'databases') {
         instanceCount: environment.instances.length,
         databaseCount: environment.databaseCount,
         manual: environment.manual === true,
+        // Properties the context menu shows; a Yearning environment reports the
+        // Yearning address and account, a direct one the first instance's host.
+        entryId: environment.entryId,
+        yearly: environment.yearning === true,
+        baseUrl: environment.baseUrl,
+        account: environment.account,
+        loginType: environment.loginType,
+        yearlyVersion: environment.version,
+        instanceHost: environment.instances[0]?.host,
+        instancePort: environment.instances[0]?.port,
+        instanceUser: environment.instances[0]?.user,
       },
       children: instanceRows,
     })
@@ -299,7 +310,9 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
       onContextMenu: (event) => {
         event.preventDefault()
         store.select(node)
-        onContextMenu(event, node)
+        // The row's own rectangle is what the menu anchors to, so it lines up with
+        // the row instead of floating at the pointer.
+        onContextMenu(event, node, event.currentTarget.getBoundingClientRect())
       },
     }, [
       twisty,

@@ -44,7 +44,11 @@ function dwColumnTypeName(type, charset) {
 function dwColumnTypeLabel(column) {
   const declared = String(column?.declaredType ?? '').trim()
   if (declared !== '') return declared
-  return dwColumnTypeName(column?.type, column?.charset).toLowerCase()
+  // A channel that only returns values (Yearning) reports no wire type at all; an
+  // empty string must not read as type code 0, which is `decimal`.
+  const raw = column?.type
+  if (raw === undefined || raw === null || String(raw).trim() === '') return ''
+  return dwColumnTypeName(raw, column?.charset).toLowerCase()
 }
 
 /**
@@ -64,7 +68,9 @@ function dwColumnTitle(column) {
 }
 
 function dwIsNumericColumn(column) {
-  const code = Number(column?.type)
+  const raw = column?.type
+  if (raw === undefined || raw === null || String(raw).trim() === '') return false
+  const code = Number(raw)
   return Number.isFinite(code) && DW_NUMERIC_TYPES.has(code)
 }
 

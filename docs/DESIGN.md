@@ -295,6 +295,19 @@ JOIN 的 INSERT 不做"取第一个表"或"单限定符推断"：结果行到底
 
 配色**不在本插件里选**：`dsh-ide-window` 是主题的所有者，它把选择发布成三个字符串——`localStorage['dsh-theme']`、`dsh-theme` window 事件、`<link id="dsh-theme-link">` 指向的 `/dsh-ide/theme?id=<id>` 样式表（样式只作用于 `[data-dsh-theme="<id>"]`）。本插件按 `dsh-git-window` 的同一套契约做**跟随者**：读取 id、把属性设在 `.dw-root` 上、监听事件即时换肤；id 为空就移除属性，回到 DSH 的 token。这样在代码工作区切主题，数据窗口立刻跟着变，不需要在这里再维护一份配色。
 
+**Yearning 是一个环境，不是另一个标签**
+
+生产库通常只能经公司的 Yearning 访问：地址、账号、密码都是 Yearning 的，能查哪些库也由它的权限决定。所以它并进同一棵树——一个 `env: yearning` 的环境，实例是它返回的数据源（`xiniu-SELECT` 等），库名下面是可查的表与字段——而不是再开一个标签。**每个 Yearning 连接是一个环境**（手动条目里 `kind: 'yearning'` 一条一个），所以生产与预发可以同时挂在树里，互不合并数据库。连接 id 用 `y:<entryId>|<sourceId>|<database>` 前缀（条目 id 自身含冒号，分隔符因此用竖线），客户端不需要知道通道差别：`tables`、`columns`、`schema`、`ddl`、`count`、`query` 六个 action 在 Host 里按前缀路由到 `src/host/yearning.js`，其余（只读白名单、结果形状、翻页、日志）全部复用直连通道的同一套代码。这样只读规则只有一份，工作台的行为也不会因为换了通道而变。
+
+Yearning 的接口不是公开 API，而且 **3.x 与 2.x 是两套**：
+
+- 3.x：登录 `POST /ldap` 或 `POST /login`，其余走 `/api/v2/*` 且 `GET` 带 JSON body（Node 的 `fetch` 不允许，所以用 `node:http(s)` 原生请求），数据源用 `source_id` 标识，执行查询走 WebSocket 且 payload 是 msgpack，JWT 以 subprotocol 传递。
+- 2.x：数据源按 **环境 `idc` + 数据源名** 两级（`GET /fetch/idc` → `GET /fetch/source?idc=&tp=query`），元数据走 query string（`/fetch/base?source=`、`/fetch/table?source=&data_base=`、`/fetch/fields?…`），执行查询是 `POST /query/results`，不需要 WebSocket。
+
+版本不靠“接口是否存在”判断（3.x 也有 `/fetch/idc`），而是看数据源列表的**结构**：扁平数组带 `source_id` 是 3.x，`{assigned, source}` 是 2.x。查询审核开着时，未批准的申请会让接口返回空结果而不是报错——这时插件明确提示需要先提交/批准申请，不把空结果当成 0 行。
+
+**申请由用户配置，不由插件编造**：添加环境时把 Yearning 表单要的那几项搬进来——环境、数据源、库（从接口读出来做下拉）、审核人（同一响应里的 `assigned`）、查询说明、是否导出——存进连接的 0600 条目，提交申请时原样发送。提交过的数据源记在进程内存里，同一次运行只提交一次；键带窗口并在查询成功后刷新，过期即删，关掉 DSH 自然清空。
+
 **字体也跟随代码工作区**，走它 0.5.8 起发布的正式契约（`idePublishFont`）：window 事件 `dsh-ide:font` 带 `{ family, size, lineHeight, treeSize }`（`lineHeight` 是倍数），同时写进 `localStorage['dsh-ide:font']` 供后加载/刷新后用。本插件在 `.dw-root` 上发布 `--dw-font-mono`、`--dw-code-font-size`、`--dw-code-line-height`、`--dw-tree-font-size` 等变量，编辑器（textarea 与高亮层共用同一行高）、建表语句弹窗、运行日志与资源树因此和旁边的代码同一套字。行高在这里算成 **px** 而不是倍数：高亮层是盖在 textarea 上的一层 `<pre>`，两边必须取整到同一个值，否则叠出来的字会错行。事件覆盖同一文档里的即时更新（包括浮在窗口上的设置弹层），`storage` 事件覆盖另一个窗口改设置；面板重新挂载时再读一次存储，不依赖事件是否曾经到达。旧的 `localStorage['dsh-ide-window:v1']` 只作为老版本代码工作区的兜底。两个键都不存在（没装、或装了没改过）就不发布任何变量，规则退回宿主的 `--ds-font-family-code` 与原来的 12.5px/19px。**没有定时器**：早期靠轮询/按键兜底的实现都去掉了。
 
 ### 与代码工作区的联动

@@ -10,7 +10,8 @@
  */
 
 /** Empty form state; the port defaults to MySQL's. */
-const DW_MANUAL_FORM = { label: '', host: '127.0.0.1', port: '3306', user: '', password: '', database: '' }
+/** Empty form state; the port defaults to MySQL's, the type to a direct connection. */
+const DW_MANUAL_FORM = { kind: 'mysql', label: '', host: '127.0.0.1', port: '3306', user: '', password: '', database: '', baseUrl: 'https://', username: '', loginType: 'ldap', orderText: '', orderAssigned: '', orderExport: 'no', orderIdc: '', orderSourceId: '', orderSource: '', orderDataBase: '' }
 
 /**
  * The "add a connection" modal.
@@ -23,6 +24,11 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
   const [sourceId, setSourceId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [toast, setToast] = useState('')
+  // 审批要填的环境/数据源/库，从 Yearning 读出来供选择（读取时用的凭据只用于这一次调用）
+  const [catalog, setCatalog] = useState({ version: '', idcs: [], sources: [], databases: [] })
+  const [catalogBusy, setCatalogBusy] = useState(false)
+  const [catalogError, setCatalogError] = useState('')
   // Other workspaces usually point at the same hosts and accounts, so the form
   // offers what this machine already resolved instead of asking for it again.
   useEffect(() => {
@@ -42,7 +48,8 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
     setForm({ ...form, [key]: event.target.value })
     // Editing the identity of the connection detaches it from the imported one, so
     // its stored password is not silently reused for a different host or account.
-    if (key === 'host' || key === 'port' || key === 'user' || key === 'password') setSourceId('')
+    if (key === 'host' || key === 'port' || key === 'user' || key === 'password'
+      || key === 'baseUrl' || key === 'username' || key === 'loginType') setSourceId('')
   }
 
   const chooseSource = (event) => {
@@ -67,6 +74,59 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
     })
   }
 
+  // 读取 Yearning 的环境/数据源/库：只是查询，不保存任何东西
+  const approvers = (() => {
+    const picked = catalog.sources.find((item) => item.sourceId === form.orderSourceId)
+    const list = picked !== undefined && Array.isArray(picked.assigned) && picked.assigned.length > 0
+      ? picked.assigned
+      : catalog.sources.flatMap((item) => (Array.isArray(item.assigned) ? item.assigned : []))
+    return [...new Set(list)]
+  })()
+
+  const loadCatalog = async (step, targetSourceId = undefined) => {
+    if (catalogBusy === true) return
+    setCatalogBusy(true)
+    setCatalogError('')
+    try {
+      const entry = {
+        baseUrl: form.baseUrl.trim(),
+        username: form.username.trim(),
+        password: form.password,
+        loginType: form.loginType,
+      }
+      if (step === 'idcs') {
+        const value = await dwRpc('yearningCatalog', { entry, step: 'idcs' })
+        const sources = await dwRpc('yearningCatalog', { entry, step: 'sources' })
+        setCatalog({ version: value.version, idcs: value.idcs, sources: sources.sources, databases: [] })
+        return
+      }
+      if (step === 'databases') {
+        // 刚选完数据源时 state 还没刷新，所以用调用方传进来的值
+        const sourceId = targetSourceId ?? form.orderSourceId
+        if (sourceId === '') return
+        const value = await dwRpc('yearningCatalog', { entry, step: 'databases', sourceId })
+        setCatalog((current) => ({ ...current, databases: value.databases }))
+      }
+    } catch (failure) {
+      setCatalogError(dwExplainFailure(tr, failure))
+    } finally {
+      setCatalogBusy(false)
+    }
+  }
+
+  const chooseOrderSource = (event) => {
+    const sourceId = event.target.value
+    const picked = catalog.sources.find((item) => item.sourceId === sourceId)
+    setForm((current) => ({
+      ...current,
+      orderSourceId: sourceId,
+      orderSource: picked === undefined ? '' : picked.source,
+      orderIdc: picked === undefined || picked.idc === '' ? current.orderIdc : picked.idc,
+      orderDataBase: '',
+    }))
+    if (sourceId !== '') void loadCatalog('databases', sourceId)
+  }
+
   const save = async () => {
     if (saving === true) return
     const root = String(store.getState?.()?.root ?? '')
@@ -77,34 +137,64 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
     setSaving(true)
     setError('')
     try {
-      await dwRpc('manualSave', {
-        root,
-        entry: {
+      const entry = form.kind === 'yearning'
+        ? {
+          kind: 'yearning',
+          label: form.label,
+          baseUrl: form.baseUrl,
+          username: form.username,
+          password: form.password,
+          loginType: form.loginType,
+          order: {
+            text: form.orderText.trim(),
+            assigned: form.orderAssigned.trim(),
+            export: form.orderExport === 'yes',
+            idc: form.orderIdc,
+            source: form.orderSource,
+            sourceId: form.orderSourceId,
+            dataBase: form.orderDataBase,
+          },
+        }
+        : {
+          kind: 'mysql',
           label: form.label,
           host: form.host,
           port: Number(form.port),
           user: form.user,
           password: form.password,
           database: form.database,
-        },
-        sourceId,
-      })
+        }
+      const value = await dwRpc('manualSave', { root, entry, sourceId: form.kind === 'yearning' ? '' : sourceId })
       if (typeof onSaved === 'function') onSaved()
+      // Saved, but the instance answered the datasource listing with a business
+      // error: keep the dialog open so the reason is read instead of lost.
+      if (typeof value?.warning === 'string' && value.warning !== '') {
+        setToast(tr('manualSavedWithWarning', { message: value.warning }))
+        setSaving(false)
+        return
+      }
       onClose()
     } catch (failure) {
-      setError(dwExplainFailure(tr, failure))
+      const message = dwExplainFailure(tr, failure)
+      setError(message)
+      // Both: the line stays for context, the toast makes sure it was noticed.
+      setToast(message)
       setSaving(false)
     }
   }
 
+  // Credentials start empty and stay empty: no placeholder that looks like an
+  // account, and autofill is refused so the form never opens pre-filled with
+  // whatever the browser saved for some other site.
   const field = (key, label, props, hint) => h('label', { key, className: 'dw-form-row' }, [
     h('span', { key: 'l', className: 'dw-form-label' }, label),
     h('input', {
       key: 'i',
       className: 'dw-form-input',
+      name: `dw-manual-${key}`,
       value: form[key],
       spellCheck: false,
-      autoComplete: 'off',
+      autoComplete: props?.type === 'password' ? 'new-password' : 'off',
       onChange: update(key),
       ...props,
     }),
@@ -141,14 +231,134 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
             ]),
             h('span', { key: 'h', className: 'dw-form-hint' }, sourceId === '' ? tr('manualFromSavedHint') : tr('manualSourceHint')),
           ]),
-        field('label', tr('manualLabel'), { placeholder: tr('manualLabelPlaceholder') }, tr('manualLabelHint')),
-        h('div', { key: 'addr', className: 'dw-form-split' }, [
-          field('host', tr('manualHost'), { placeholder: 'mysql.internal' }),
-          field('port', tr('manualPort'), { inputMode: 'numeric', placeholder: '3306' }),
+        h('label', { key: 'kind', className: 'dw-form-row' }, [
+          h('span', { key: 'l', className: 'dw-form-label' }, tr('manualKind')),
+          h('select', {
+            key: 's',
+            className: 'dw-form-input',
+            value: form.kind,
+            onChange: update('kind'),
+          }, [
+            h('option', { key: 'mysql', value: 'mysql' }, tr('manualKindMysql')),
+            h('option', { key: 'yearning', value: 'yearning' }, tr('manualKindYearning')),
+          ]),
+          h('span', { key: 'h', className: 'dw-form-hint' }, form.kind === 'yearning' ? tr('manualKindYearningHint') : tr('manualKindMysqlHint')),
         ]),
-        field('user', tr('manualUser'), { placeholder: 'app_user' }),
-        field('password', tr('manualPassword'), { type: 'password' }),
-        field('database', tr('manualDatabase'), { placeholder: 'demo_order' }, tr('manualDatabaseHint')),
+        field('label', tr('manualLabel'), { placeholder: tr('manualLabelPlaceholder') }, tr('manualLabelHint')),
+        form.kind === 'yearning'
+          ? h('div', { key: 'yearning', className: 'dw-form' }, [
+            field('baseUrl', tr('manualBaseUrl'), { placeholder: 'https://yearning.example.com' }, tr('manualBaseUrlHint')),
+            field('username', tr('manualUser'), {}),
+            field('password', tr('manualPassword'), { type: 'password' }),
+            h('label', { key: 'login', className: 'dw-form-row' }, [
+              h('span', { key: 'l', className: 'dw-form-label' }, tr('manualLoginType')),
+              h('select', {
+                key: 's',
+                className: 'dw-form-input',
+                value: form.loginType,
+                onChange: update('loginType'),
+              }, [
+                h('option', { key: 'ldap', value: 'ldap' }, 'LDAP'),
+                h('option', { key: 'general', value: 'general' }, tr('manualLoginGeneral')),
+              ]),
+            ]),
+            h('label', { key: 'catalog-load', className: 'dw-form-row' }, [
+              h('span', { key: 'l', className: 'dw-form-label' }, tr('manualCatalog')),
+              h('button', {
+                key: 'b',
+                type: 'button',
+                className: 'dw-btn',
+                disabled: catalogBusy === true || form.baseUrl.trim() === '' || form.username.trim() === '',
+                onClick: () => void loadCatalog('idcs'),
+              }, catalogBusy === true ? tr('manualCatalogLoading') : tr('manualCatalogLoad')),
+              h('span', { key: 'h', className: 'dw-form-hint' }, tr('manualCatalogHint')),
+            ]),
+            catalog.version === 'v2'
+              ? h('label', { key: 'order-idc', className: 'dw-form-row' }, [
+                h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderIdc')),
+                h('select', {
+                  key: 's',
+                  className: 'dw-form-input',
+                  value: form.orderIdc,
+                  onChange: update('orderIdc'),
+                }, [
+                  h('option', { key: 'none', value: '' }, tr('manualOrderPick')),
+                  ...catalog.idcs.map((idc) => h('option', { key: idc, value: idc }, idc)),
+                ]),
+              ])
+              : null,
+            catalog.sources.length === 0
+              ? null
+              : h('label', { key: 'order-source', className: 'dw-form-row' }, [
+                h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderSource')),
+                h('select', {
+                  key: 's',
+                  className: 'dw-form-input',
+                  value: form.orderSourceId,
+                  onChange: chooseOrderSource,
+                }, [
+                  h('option', { key: 'none', value: '' }, tr('manualOrderPick')),
+                  ...catalog.sources
+                    .filter((item) => catalog.version !== 'v2' || form.orderIdc === '' || item.idc === form.orderIdc)
+                    .map((item) => h('option', { key: item.sourceId, value: item.sourceId }, item.source)),
+                ]),
+              ]),
+            catalog.databases.length === 0
+              ? null
+              : h('label', { key: 'order-db', className: 'dw-form-row' }, [
+                h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderDatabase')),
+                h('select', {
+                  key: 's',
+                  className: 'dw-form-input',
+                  value: form.orderDataBase,
+                  onChange: update('orderDataBase'),
+                }, [
+                  h('option', { key: 'none', value: '' }, tr('manualOrderPick')),
+                  ...catalog.databases.map((name) => h('option', { key: name, value: name }, name)),
+                ]),
+              ]),
+            catalogError === ''
+              ? null
+              : h('div', { key: 'catalog-error', className: 'dw-ai-error' }, h('div', { key: 'm', className: 'dw-ai-note' }, catalogError)),
+            field('orderText', tr('manualOrderText'), {}, tr('manualOrderTextHint')),
+            approvers.length === 0
+              ? field('orderAssigned', tr('manualOrderAssigned'), {}, tr('manualOrderAssignedHint'))
+              : h('label', { key: 'order-assigned', className: 'dw-form-row' }, [
+                h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderAssigned')),
+                h('select', {
+                  key: 's',
+                  className: 'dw-form-input',
+                  value: form.orderAssigned,
+                  onChange: update('orderAssigned'),
+                }, [
+                  h('option', { key: 'none', value: '' }, tr('manualOrderPick')),
+                  ...approvers.map((who) => h('option', { key: who, value: who }, who)),
+                ]),
+                h('span', { key: 'h', className: 'dw-form-hint' }, tr('manualOrderAssignedHint')),
+              ]),
+            h('label', { key: 'order-export', className: 'dw-form-row' }, [
+              h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderExport')),
+              h('select', {
+                key: 's',
+                className: 'dw-form-input',
+                value: form.orderExport,
+                onChange: update('orderExport'),
+              }, [
+                h('option', { key: 'no', value: 'no' }, tr('manualOrderExportNo')),
+                h('option', { key: 'yes', value: 'yes' }, tr('manualOrderExportYes')),
+              ]),
+              h('span', { key: 'h', className: 'dw-form-hint' }, tr('manualOrderExportHint')),
+            ]),
+          ])
+          : h('div', { key: 'mysql', className: 'dw-form' }, [
+            h('div', { key: 'addr', className: 'dw-form-split' }, [
+              field('host', tr('manualHost'), { placeholder: 'mysql.internal' }),
+              field('port', tr('manualPort'), { inputMode: 'numeric', placeholder: '3306' }),
+            ]),
+            field('user', tr('manualUser'), {}),
+            field('password', tr('manualPassword'), { type: 'password' }),
+            field('database', tr('manualDatabase'), { placeholder: 'demo_order' }, tr('manualDatabaseHint')),
+          ]),
       ]),
       error === ''
         ? null
@@ -171,6 +381,7 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
         onClick: () => void save(),
       }, saving === true ? tr('manualSaving') : tr('manualSave')),
     ]),
+    toast === '' ? null : h(DwManualToast, { key: 'toast', message: toast, onDone: () => setToast('') }),
   ])
 }
 
@@ -286,6 +497,29 @@ function DwConfirmDialog({ tr, title, message, confirmLabel, onConfirm, onClose 
         onClick: () => void confirm(),
       }, confirmLabel),
     ]),
+  ])
+}
+
+/**
+ * A failure the user must not miss.
+ *
+ * The form's inline line is easy to scroll past — it sits under the buttons of a
+ * dialog the user is already closing. This floats above the modal for a few
+ * seconds, so a rejected save is announced instead of silently staying open.
+ */
+function DwManualToast({ message, onDone }) {
+  useEffect(() => {
+    const timer = setTimeout(() => { if (typeof onDone === 'function') onDone() }, 8000)
+    return () => clearTimeout(timer)
+  }, [message])
+
+  return h('div', {
+    className: 'dw-toast',
+    role: 'alert',
+    onClick: () => { if (typeof onDone === 'function') onDone() },
+  }, [
+    h(DwIcon, { key: 'i', name: 'info', size: 14 }),
+    h('span', { key: 'm' }, message),
   ])
 }
 

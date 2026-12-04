@@ -256,6 +256,14 @@ function dwExplainFailure(translate, error) {
     'manual-connect-failed': 'error.manualConnectFailed',
     'saved-connection-missing': 'error.savedConnectionMissing',
     'duplicate-favorite': 'error.duplicateFavorite',
+    'yearning-not-configured': 'error.yearningNotConfigured',
+    'yearning-login-failed': 'error.yearningLoginFailed',
+    'yearning-unreachable': 'error.yearningUnreachable',
+    'yearning-query-failed': 'error.yearningQueryFailed',
+    'yearning-query-audit': 'error.yearningQueryAudit',
+    'yearning-query-pending': 'error.yearningQueryPending',
+    'yearning-query-expired': 'error.yearningQueryExpired',
+    'yearning-timeout': 'error.yearningTimeout',
   }
   const key = known[code]
   if (key !== undefined) {
@@ -551,7 +559,7 @@ function dwCreateStore(translate) {
     if (state.root !== root) return
     const existing = new Set(state.tabs.map((tab) => tab.id))
     const restored = (Array.isArray(saved?.tabs) ? saved.tabs : [])
-      .filter((tab) => tab !== null && typeof tab.id === 'string' && typeof tab.dbId === 'string' && !existing.has(tab.id))
+      .filter((tab) => tab !== null && typeof tab.id === 'string' && typeof tab.dbId === 'string' && tab.dbId !== '' && !existing.has(tab.id))
       .map((tab) => ({
         id: tab.id,
         kind: 'sql',

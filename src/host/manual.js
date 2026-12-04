@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, isAbsolute, join } from 'node:path'
 import { stableId } from './discovery.js'
+import { normalizeYearningUrl } from './yearning.js'
 
 /** Bump when the document shape changes so old files are ignored. */
 const MANUAL_VERSION = 1
@@ -41,8 +42,49 @@ function manualFile(directory, root) {
 }
 
 /** Coerce one submitted entry into the shape the store keeps; undefined when unsuited. */
+/**
+ * The query application the user configured for a Yearning connection.
+ *
+ * Yearning 2.x asks for 审核人/查询说明/是否导出 when a query application is created,
+ * and 3.x asks for the description and the export flag. Empty values stay empty:
+ * the plugin never fills in an application on the user's behalf.
+ */
+export function normalizeQueryOrder(value) {
+  if (value === undefined || value === null || typeof value !== 'object') return undefined
+  const text = String(value.text ?? '').trim().slice(0, 500)
+  const assigned = String(value.assigned ?? '').trim().slice(0, 200)
+  const idc = String(value.idc ?? '').trim().slice(0, 120)
+  const source = String(value.source ?? '').trim().slice(0, 200)
+  const sourceId = String(value.sourceId ?? '').trim().slice(0, 300)
+  const dataBase = String(value.dataBase ?? '').trim().slice(0, 200)
+  const exportData = value.export === true || value.export === 'true' || value.export === 1
+  if (text === '' && assigned === '' && idc === '' && source === '' && sourceId === '' && dataBase === '' && exportData === false) return undefined
+  return { text, assigned, idc, source, sourceId, dataBase, export: exportData }
+}
+
 export function normalizeManualEntry(value) {
   if (value === null || typeof value !== 'object') return undefined
+  // A Yearning connection is added through the same form because it is the same
+  // decision ("give me this environment"), but it stores an address and an account
+  // instead of a MySQL host, and its databases come from Yearning at runtime.
+  if (value.kind === 'yearning') {
+    const baseUrl = normalizeYearningUrl(value.baseUrl)
+    const username = String(value.username ?? '').trim()
+    if (baseUrl === '' || username === '' || username.includes('\u0000')) return undefined
+    const label = String(value.label ?? '').trim().slice(0, MAX_LABEL) || baseUrl.replace(/^https?:\/\//, '')
+    return {
+      id: `m:${stableId('manual-yearning', label, baseUrl, username)}`,
+      kind: 'yearning',
+      label,
+      baseUrl,
+      username,
+      password: String(value.password ?? ''),
+      loginType: value.loginType === 'general' ? 'general' : 'ldap',
+      // What the user typed for the query application. The plugin submits exactly
+      // this and nothing it invented, so the Yearning audit trail shows their words.
+      order: normalizeQueryOrder(value.order),
+    }
+  }
   const host = String(value.host ?? '').trim()
   const user = String(value.user ?? '').trim()
   const port = Number(value.port ?? 3306)
@@ -53,6 +95,7 @@ export function normalizeManualEntry(value) {
   const label = String(value.label ?? '').trim().slice(0, MAX_LABEL) || `${host}:${port}`
   return {
     id: `m:${stableId('manual-entry', label, host, String(port), user)}`,
+    kind: 'mysql',
     label,
     host,
     port,
@@ -200,6 +243,9 @@ export function manualEnvironments(entries) {
   const groups = new Map()
   const targets = new Map()
   for (const entry of Array.isArray(entries) ? entries : []) {
+    // Yearning entries are not MySQL targets; they become an environment of their
+    // own through the Yearning client, with ids prefixed `y:`.
+    if (entry.kind === 'yearning') continue
     const env = `manual:${stableId('manual-env', entry.label)}`
     const instanceId = `i:${stableId('manual', env, entry.host, String(entry.port), entry.user)}`
     const databaseId = `d:${stableId('manual', instanceId, entry.database)}`

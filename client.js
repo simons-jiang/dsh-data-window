@@ -353,6 +353,53 @@ window.__ModuleLoader__.load({
     "completeColumnCount": "{count} column{s}",
     "completeReferenced": "referenced",
     "completeKeyword": "keyword",
+    "error.yearningNotConfigured": "Yearning is not configured yet. Add the address and account in this plugin’s settings.",
+    "error.yearningLoginFailed": "Yearning rejected the account or password.",
+    "error.yearningUnreachable": "Cannot reach the Yearning instance.",
+    "error.yearningQueryFailed": "Yearning refused the statement.",
+    "error.yearningQueryAudit": "This datasource needs an approved query order in Yearning before it can be read.",
+    "error.yearningTimeout": "Yearning did not answer in time.",
+    "manualKind": "Type",
+    "manualKindMysql": "MySQL connection",
+    "manualKindYearning": "Yearning",
+    "manualKindMysqlHint": "Connect to the database directly.",
+    "manualKindYearningHint": "Query the databases your Yearning instance exposes, with your Yearning account.",
+    "manualBaseUrl": "Address",
+    "manualBaseUrlHint": "The Yearning web address, for example https://yearning.example.com.",
+    "manualLoginType": "Login",
+    "manualLoginGeneral": "Account",
+    "manualSavedWithWarning": "Saved, but Yearning could not list the datasources: {message}",
+    "menuEnvInfo": "Environment properties",
+    "envInfoTitle": "Environment properties",
+    "envInfoName": "Name",
+    "envInfoType": "Type",
+    "envInfoMysql": "MySQL (direct)",
+    "envInfoAddress": "Address",
+    "envInfoHost": "Host",
+    "envInfoAccount": "Account",
+    "envInfoLogin": "Login",
+    "envInfoInstances": "Instances",
+    "envInfoDatabases": "Databases",
+    "envInfoEmpty": "Nothing to show for this environment.",
+    "envInfoClose": "Close",
+    "error.yearningQueryPending": "A query application for this datasource is already waiting for approval in Yearning.",
+    "error.yearningQueryExpired": "The query application for this datasource expired; running the statement again submits a new one.",
+    "manualOrderText": "Application note",
+    "manualOrderTextHint": "Written into the Yearning application when one is submitted; leave empty for none.",
+    "manualOrderAssigned": "Approver",
+    "manualOrderAssignedHint": "Needed by 2.x; leave empty to let the flow decide.",
+    "manualOrderExport": "Allow export",
+    "manualOrderExportYes": "Yes",
+    "manualOrderExportNo": "No",
+    "manualOrderExportHint": "The \"export\" flag on the application.",
+    "manualCatalog": "Application target",
+    "manualCatalogLoad": "Read from Yearning",
+    "manualCatalogLoading": "Reading…",
+    "manualCatalogHint": "Uses the address and account above for this call only; nothing is saved.",
+    "manualOrderIdc": "Environment",
+    "manualOrderSource": "Datasource",
+    "manualOrderDatabase": "Database",
+    "manualOrderPick": "Choose…",
   }
   const DW_TEXT_ZH = {
     "openPanel": "数据窗口",
@@ -699,6 +746,53 @@ window.__ModuleLoader__.load({
     "completeColumnCount": "{count} 列",
     "completeReferenced": "已引用",
     "completeKeyword": "关键字",
+    "error.yearningNotConfigured": "还没有配置 Yearning，请在本插件设置里填地址和账号。",
+    "error.yearningLoginFailed": "Yearning 拒绝了账号或密码。",
+    "error.yearningUnreachable": "连不上 Yearning 实例。",
+    "error.yearningQueryFailed": "Yearning 拒绝了这条语句。",
+    "error.yearningQueryAudit": "这个数据源需要先在 Yearning 里有已批准的查询工单才能读取。",
+    "error.yearningTimeout": "Yearning 超时未返回。",
+    "manualKind": "类型",
+    "manualKindMysql": "MySQL 直连",
+    "manualKindYearning": "Yearning",
+    "manualKindMysqlHint": "直接连接数据库。",
+    "manualKindYearningHint": "用你的 Yearning 账号查询它开放给你的库。",
+    "manualBaseUrl": "地址",
+    "manualBaseUrlHint": "Yearning 的访问地址，例如 https://yearning.example.com。",
+    "manualLoginType": "登录方式",
+    "manualLoginGeneral": "普通账号",
+    "manualSavedWithWarning": "已保存，但 Yearning 没能列出数据源：{message}",
+    "menuEnvInfo": "环境属性",
+    "envInfoTitle": "环境属性",
+    "envInfoName": "名称",
+    "envInfoType": "类型",
+    "envInfoMysql": "MySQL 直连",
+    "envInfoAddress": "地址",
+    "envInfoHost": "主机",
+    "envInfoAccount": "账号",
+    "envInfoLogin": "登录方式",
+    "envInfoInstances": "实例数",
+    "envInfoDatabases": "库数",
+    "envInfoEmpty": "这个环境没有可显示的信息。",
+    "envInfoClose": "关闭",
+    "error.yearningQueryPending": "这个数据源的查询申请已提交，正在等待 Yearning 审批，批下来就能查了。",
+    "error.yearningQueryExpired": "这个数据源的查询申请已过期，再执行一次会自动重新提交。",
+    "manualOrderText": "查询说明",
+    "manualOrderTextHint": "提交查询申请时写进 Yearning 的说明；留空就不带说明。",
+    "manualOrderAssigned": "审核人",
+    "manualOrderAssignedHint": "2.x 需要填 Yearning 里配的审核人；留空由流程决定。",
+    "manualOrderExport": "是否导出",
+    "manualOrderExportYes": "是",
+    "manualOrderExportNo": "否",
+    "manualOrderExportHint": "申请里“是否导出”这一项。",
+    "manualCatalog": "审批目标",
+    "manualCatalogLoad": "读取 Yearning 环境",
+    "manualCatalogLoading": "读取中…",
+    "manualCatalogHint": "用上面的地址和账号读取，仅本次使用，不保存。",
+    "manualOrderIdc": "环境",
+    "manualOrderSource": "数据源",
+    "manualOrderDatabase": "库",
+    "manualOrderPick": "请选择",
   }
 
 // ---- 00-css.js -----------------------------------------------------------
@@ -1447,15 +1541,40 @@ const DW_CSS = `
 .dw-log-ok { color: var(--dsw-alias-state-success-primary, #46b980); }
 .dw-log-warn { color: var(--dsw-alias-state-warn-primary, #d9a23c); }
 
+/* Environment properties: a label column and a value column, aligned. */
+.dw-env-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dw-env-info-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, #2f333b);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.dw-env-info-row:last-child { border-bottom: none; }
+.dw-env-info-label { color: var(--dsw-alias-label-secondary, #8b919d); }
+.dw-env-info-value {
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .dw-menu {
   position: fixed;
   z-index: 40;
   min-width: 190px;
   padding: 4px;
-  border-radius: 8px;
-  border: 1px solid var(--dsw-alias-border-l2, #3d424b);
-  background: var(--dsw-alias-bg-overlay, #23262d);
-  box-shadow: 0 10px 26px rgba(0,0,0,.42);
+  border-radius: 10px;
+  /* Same surface and hairline DSH's own menus use, so a context menu opened over the
+     panel reads as one family with the menus opened over the host UI. */
+  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, .12));
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2, #ffffff));
+  box-shadow: var(--dsw-elevation-prominent, 0 0 0 .5px rgba(0, 0, 0, .16), 0 3px 8px 0 rgba(0, 0, 0, .04));
 }
 .dw-tabmenu-backdrop {
   position: fixed;
@@ -1469,13 +1588,18 @@ const DW_CSS = `
   overflow-y: auto;
   overscroll-behavior: contain;
   min-width: 232px;
-  padding: 5px;
-  border: 0.5px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, .1));
-  border-radius: var(--dsw-radius-md, 10px);
-  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2, #23262b));
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, .08));
+  border-radius: 10px;
+  /* The same surface, hairline and elevation as the tree menu, so the two context
+     menus are one family with DSH's own. */
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2, #ffffff));
   backdrop-filter: var(--dsw-menu-backdrop-filter, none);
-  box-shadow: var(--dsw-elevation-prominent, 0 12px 32px rgba(0, 0, 0, .35));
-  color: var(--dsw-alias-label-primary, inherit);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, .04),
+    0 3px 8px 0 rgba(0, 0, 0, .04),
+    0 0px 20px 0 rgba(0, 0, 0, .05);
+  color: var(--dsw-alias-label-primary, #0f1115);
 }
 .dw-tabmenu-item {
   display: flex;
@@ -1485,7 +1609,7 @@ const DW_CSS = `
   height: 27px;
   padding: 0 9px;
   border: 0;
-  border-radius: var(--dsw-radius-sm, 6px);
+  border-radius: var(--dsw-radius-sm, 7px);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -1494,7 +1618,7 @@ const DW_CSS = `
   text-align: left;
   cursor: default;
 }
-.dw-tabmenu-item:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, .08)); }
+.dw-tabmenu-item:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b8bf5) 22%, transparent); }
 .dw-tabmenu-item:disabled { opacity: .45; }
 .dw-tabmenu-item:focus-visible {
   outline: none;
@@ -1516,7 +1640,7 @@ const DW_CSS = `
 }
 .dw-menu-note {
   padding: 4px 8px 5px;
-  color: var(--dsw-alias-label-secondary, #8b919d);
+  color: var(--dsw-alias-label-secondary, #6b7280);
   font-size: 11px;
 }
 .dw-menu-item {
@@ -1524,19 +1648,21 @@ const DW_CSS = `
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 8px;
+  padding: 6px 8px;
   border: none;
-  border-radius: 5px;
+  border-radius: 7px;
   background: transparent;
-  color: var(--dsw-alias-label-primary, #e6e8ec);
+  color: var(--dsw-alias-label-primary, #0f1115);
   cursor: pointer;
   font-size: 12px;
   text-align: left;
 }
-.dw-menu-item:hover { background: var(--dsw-alias-bg-layer-2, #33373f); }
+/* The hover tint is the tree's own selection tint, so picking an item from the
+   menu looks like selecting a row — the same brand-coloured wash. */
+.dw-menu-item:hover { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b8bf5) 22%, transparent); }
 .dw-menu-item:disabled { opacity: .45; cursor: default; }
 .dw-menu-item:disabled:hover { background: transparent; }
-.dw-menu-shortcut { margin-left: auto; color: var(--dsw-alias-label-secondary, #8b919d); font-size: 11px; }
+.dw-menu-shortcut { margin-left: auto; color: var(--dsw-alias-label-secondary, #6b7280); font-size: 11px; }
 .dw-backdrop { position: fixed; inset: 0; z-index: 39; }
 .dw-splitter {
   width: 5px;
@@ -1650,6 +1776,30 @@ const DW_CSS = `
 .dw-tip-name { font-weight: 600; }
 .dw-tip-type { color: var(--dsw-alias-label-secondary, #8b919d); }
 .dw-tip-comment { margin-top: 3px; word-break: break-word; white-space: pre-wrap; }
+
+/* A failure that must not be missed: above the dialog, readable for a few seconds. */
+.dw-toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--dsw-alias-state-error-primary, #e5484d);
+  background: var(--dsw-alias-bg-layer-1, #1c1f26);
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+  font-size: 12.5px;
+  line-height: 1.5;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  cursor: pointer;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .dw-modal {
   position: fixed;
@@ -3198,6 +3348,14 @@ function dwExplainFailure(translate, error) {
     'manual-connect-failed': 'error.manualConnectFailed',
     'saved-connection-missing': 'error.savedConnectionMissing',
     'duplicate-favorite': 'error.duplicateFavorite',
+    'yearning-not-configured': 'error.yearningNotConfigured',
+    'yearning-login-failed': 'error.yearningLoginFailed',
+    'yearning-unreachable': 'error.yearningUnreachable',
+    'yearning-query-failed': 'error.yearningQueryFailed',
+    'yearning-query-audit': 'error.yearningQueryAudit',
+    'yearning-query-pending': 'error.yearningQueryPending',
+    'yearning-query-expired': 'error.yearningQueryExpired',
+    'yearning-timeout': 'error.yearningTimeout',
   }
   const key = known[code]
   if (key !== undefined) {
@@ -3493,7 +3651,7 @@ function dwCreateStore(translate) {
     if (state.root !== root) return
     const existing = new Set(state.tabs.map((tab) => tab.id))
     const restored = (Array.isArray(saved?.tabs) ? saved.tabs : [])
-      .filter((tab) => tab !== null && typeof tab.id === 'string' && typeof tab.dbId === 'string' && !existing.has(tab.id))
+      .filter((tab) => tab !== null && typeof tab.id === 'string' && typeof tab.dbId === 'string' && tab.dbId !== '' && !existing.has(tab.id))
       .map((tab) => ({
         id: tab.id,
         kind: 'sql',
@@ -4656,6 +4814,17 @@ function dwBuildTree(state, tr, mode = 'databases') {
         instanceCount: environment.instances.length,
         databaseCount: environment.databaseCount,
         manual: environment.manual === true,
+        // Properties the context menu shows; a Yearning environment reports the
+        // Yearning address and account, a direct one the first instance's host.
+        entryId: environment.entryId,
+        yearly: environment.yearning === true,
+        baseUrl: environment.baseUrl,
+        account: environment.account,
+        loginType: environment.loginType,
+        yearlyVersion: environment.version,
+        instanceHost: environment.instances[0]?.host,
+        instancePort: environment.instances[0]?.port,
+        instanceUser: environment.instances[0]?.user,
       },
       children: instanceRows,
     })
@@ -4864,7 +5033,9 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
       onContextMenu: (event) => {
         event.preventDefault()
         store.select(node)
-        onContextMenu(event, node)
+        // The row's own rectangle is what the menu anchors to, so it lines up with
+        // the row instead of floating at the pointer.
+        onContextMenu(event, node, event.currentTarget.getBoundingClientRect())
       },
     }, [
       twisty,
@@ -7031,7 +7202,11 @@ function dwColumnTypeName(type, charset) {
 function dwColumnTypeLabel(column) {
   const declared = String(column?.declaredType ?? '').trim()
   if (declared !== '') return declared
-  return dwColumnTypeName(column?.type, column?.charset).toLowerCase()
+  // A channel that only returns values (Yearning) reports no wire type at all; an
+  // empty string must not read as type code 0, which is `decimal`.
+  const raw = column?.type
+  if (raw === undefined || raw === null || String(raw).trim() === '') return ''
+  return dwColumnTypeName(raw, column?.charset).toLowerCase()
 }
 
 /**
@@ -7051,7 +7226,9 @@ function dwColumnTitle(column) {
 }
 
 function dwIsNumericColumn(column) {
-  const code = Number(column?.type)
+  const raw = column?.type
+  if (raw === undefined || raw === null || String(raw).trim() === '') return false
+  const code = Number(raw)
   return Number.isFinite(code) && DW_NUMERIC_TYPES.has(code)
 }
 
@@ -8071,6 +8248,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
   const tr = typeof translate === 'function' ? translate : (key) => key
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState)
   const [menu, setMenu] = useState(null)
+  const [envInfoTarget, setEnvInfoTarget] = useState(null)
   const [editorHeight, setEditorHeight] = useState(168)
   const [sideWidth, setSideWidth] = useState(() => dwReadSideWidth())
   const [logHeight, setLogHeight] = useState(() => dwReadLogHeight())
@@ -8469,7 +8647,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       store,
       state,
       tr,
-      onContextMenu: (event, node) => setMenu({ x: event.clientX, y: event.clientY, node }),
+      onContextMenu: (event, node, row) => setMenu({ x: event.clientX, y: event.clientY, node, row }),
       onChooseDatabases: (node) => setSchemaTarget(node),
     }),
   ])
@@ -8523,7 +8701,8 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
               tab: activeTab,
               tr,
               height: editorHeight,
-              schema: state.schemas?.get(activeTab.dbId),
+              // A Yearning tab has no direct connection, so no schema map to hand over.
+              schema: activeTab.channel === 'yearning' ? undefined : state.schemas?.get(activeTab.dbId),
               favorites: state.favorites ?? [],
               onRun: (statement) => void store.runActiveTab(statement),
               onOpenTable: (reference, point) => void openTableFromEditor(reference, point),
@@ -8600,8 +8779,18 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     const rect = panelRef.current?.getBoundingClientRect?.()
     const width = 210
     const height = 230
+    // A context menu opens at the pointer, like every other context menu; only the
+    // panel's edges clamp it, because the panel is what clips it.
+    const anchor = menu.row
     const left = rect === undefined ? menu.x : Math.min(menu.x, rect.right - width)
-    const top = rect === undefined ? menu.y : Math.min(menu.y, rect.bottom - height)
+    // Not enough room below the pointer: flip above it rather than shrinking to the
+    // panel's bottom edge.
+    const flipTop = anchor === undefined ? menu.y : anchor.top - height - 2
+    const top = rect === undefined
+      ? menu.y
+      : Math.min(menu.y, rect.bottom - height) < menu.y && flipTop > rect.top
+        ? flipTop
+        : Math.min(menu.y, rect.bottom - height)
     menuLayer = h(React.Fragment, null, [
       h('div', { key: 'backdrop', className: 'dw-backdrop', onClick: () => setMenu(null), onContextMenu: (event) => { event.preventDefault(); setMenu(null) } }),
       h('div', {
@@ -8622,6 +8811,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
         (node) => openDdlDialog(node),
         (favorite) => setFavoriteDraft({ ...favorite }),
         (favorite) => setRemoveFavoriteTarget(favorite),
+        (node) => setEnvInfoTarget(node),
       )),
     ])
   }
@@ -8706,6 +8896,12 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
         setRemoveEnvTarget(null)
       },
     }),
+    envInfoTarget === null ? null : h(DwEnvInfoDialog, {
+      key: 'env-info-dialog',
+      tr,
+      env: envInfoTarget,
+      onClose: () => setEnvInfoTarget(null),
+    }),
     renameTarget === null ? null : h(DwRenameEnvDialog, {
       key: 'rename-dialog',
       store,
@@ -8756,7 +8952,7 @@ function dwClock(date) {
 }
 
 /** The context menu of one node. */
-function dwMenuItems(node, store, tr, close, openSchemaDialog, openRenameEnv, openRemoveEnv, openDdlDialog, openFavoriteDialog, confirmRemoveFavorite) {
+function dwMenuItems(node, store, tr, close, openSchemaDialog, openRenameEnv, openRemoveEnv, openDdlDialog, openFavoriteDialog, confirmRemoveFavorite, openEnvInfo) {
   const items = []
   const add = (key, label, shortcut, run, tone) => items.push(h('button', {
     key,
@@ -8806,6 +9002,7 @@ function dwMenuItems(node, store, tr, close, openSchemaDialog, openRenameEnv, op
     }
   } else if (node.kind === 'env') {
     add('expand', tr('menuExpand'), '', () => void store.toggleNode(node))
+    add('env-info', tr('menuEnvInfo'), '', () => openEnvInfo(node))
     if (node.manual === true) {
       add('rename', tr('renameEnvironment'), '', () => openRenameEnv(node))
       add('remove-env', tr('removeEnvironment'), '', () => openRemoveEnv(node), 'dw-menu-danger')
@@ -8909,6 +9106,7 @@ function DwSettingsSection({ translate, store }) {
   const [recording, setRecording] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [recordError, setRecordError] = useState('')
+
   const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
   const binding = prefs.shortcutOpen ?? dwDefaultOpenShortcut()
   useEffect(() => { dwWatchTheme() }, [])
@@ -9255,7 +9453,8 @@ function DwSchemaDialog({ store, tr, instance, onClose }) {
  */
 
 /** Empty form state; the port defaults to MySQL's. */
-const DW_MANUAL_FORM = { label: '', host: '127.0.0.1', port: '3306', user: '', password: '', database: '' }
+/** Empty form state; the port defaults to MySQL's, the type to a direct connection. */
+const DW_MANUAL_FORM = { kind: 'mysql', label: '', host: '127.0.0.1', port: '3306', user: '', password: '', database: '', baseUrl: 'https://', username: '', loginType: 'ldap', orderText: '', orderAssigned: '', orderExport: 'no', orderIdc: '', orderSourceId: '', orderSource: '', orderDataBase: '' }
 
 /**
  * The "add a connection" modal.
@@ -9268,6 +9467,11 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
   const [sourceId, setSourceId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [toast, setToast] = useState('')
+  // 审批要填的环境/数据源/库，从 Yearning 读出来供选择（读取时用的凭据只用于这一次调用）
+  const [catalog, setCatalog] = useState({ version: '', idcs: [], sources: [], databases: [] })
+  const [catalogBusy, setCatalogBusy] = useState(false)
+  const [catalogError, setCatalogError] = useState('')
   // Other workspaces usually point at the same hosts and accounts, so the form
   // offers what this machine already resolved instead of asking for it again.
   useEffect(() => {
@@ -9287,7 +9491,8 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
     setForm({ ...form, [key]: event.target.value })
     // Editing the identity of the connection detaches it from the imported one, so
     // its stored password is not silently reused for a different host or account.
-    if (key === 'host' || key === 'port' || key === 'user' || key === 'password') setSourceId('')
+    if (key === 'host' || key === 'port' || key === 'user' || key === 'password'
+      || key === 'baseUrl' || key === 'username' || key === 'loginType') setSourceId('')
   }
 
   const chooseSource = (event) => {
@@ -9312,6 +9517,59 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
     })
   }
 
+  // 读取 Yearning 的环境/数据源/库：只是查询，不保存任何东西
+  const approvers = (() => {
+    const picked = catalog.sources.find((item) => item.sourceId === form.orderSourceId)
+    const list = picked !== undefined && Array.isArray(picked.assigned) && picked.assigned.length > 0
+      ? picked.assigned
+      : catalog.sources.flatMap((item) => (Array.isArray(item.assigned) ? item.assigned : []))
+    return [...new Set(list)]
+  })()
+
+  const loadCatalog = async (step, targetSourceId = undefined) => {
+    if (catalogBusy === true) return
+    setCatalogBusy(true)
+    setCatalogError('')
+    try {
+      const entry = {
+        baseUrl: form.baseUrl.trim(),
+        username: form.username.trim(),
+        password: form.password,
+        loginType: form.loginType,
+      }
+      if (step === 'idcs') {
+        const value = await dwRpc('yearningCatalog', { entry, step: 'idcs' })
+        const sources = await dwRpc('yearningCatalog', { entry, step: 'sources' })
+        setCatalog({ version: value.version, idcs: value.idcs, sources: sources.sources, databases: [] })
+        return
+      }
+      if (step === 'databases') {
+        // 刚选完数据源时 state 还没刷新，所以用调用方传进来的值
+        const sourceId = targetSourceId ?? form.orderSourceId
+        if (sourceId === '') return
+        const value = await dwRpc('yearningCatalog', { entry, step: 'databases', sourceId })
+        setCatalog((current) => ({ ...current, databases: value.databases }))
+      }
+    } catch (failure) {
+      setCatalogError(dwExplainFailure(tr, failure))
+    } finally {
+      setCatalogBusy(false)
+    }
+  }
+
+  const chooseOrderSource = (event) => {
+    const sourceId = event.target.value
+    const picked = catalog.sources.find((item) => item.sourceId === sourceId)
+    setForm((current) => ({
+      ...current,
+      orderSourceId: sourceId,
+      orderSource: picked === undefined ? '' : picked.source,
+      orderIdc: picked === undefined || picked.idc === '' ? current.orderIdc : picked.idc,
+      orderDataBase: '',
+    }))
+    if (sourceId !== '') void loadCatalog('databases', sourceId)
+  }
+
   const save = async () => {
     if (saving === true) return
     const root = String(store.getState?.()?.root ?? '')
@@ -9322,34 +9580,64 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
     setSaving(true)
     setError('')
     try {
-      await dwRpc('manualSave', {
-        root,
-        entry: {
+      const entry = form.kind === 'yearning'
+        ? {
+          kind: 'yearning',
+          label: form.label,
+          baseUrl: form.baseUrl,
+          username: form.username,
+          password: form.password,
+          loginType: form.loginType,
+          order: {
+            text: form.orderText.trim(),
+            assigned: form.orderAssigned.trim(),
+            export: form.orderExport === 'yes',
+            idc: form.orderIdc,
+            source: form.orderSource,
+            sourceId: form.orderSourceId,
+            dataBase: form.orderDataBase,
+          },
+        }
+        : {
+          kind: 'mysql',
           label: form.label,
           host: form.host,
           port: Number(form.port),
           user: form.user,
           password: form.password,
           database: form.database,
-        },
-        sourceId,
-      })
+        }
+      const value = await dwRpc('manualSave', { root, entry, sourceId: form.kind === 'yearning' ? '' : sourceId })
       if (typeof onSaved === 'function') onSaved()
+      // Saved, but the instance answered the datasource listing with a business
+      // error: keep the dialog open so the reason is read instead of lost.
+      if (typeof value?.warning === 'string' && value.warning !== '') {
+        setToast(tr('manualSavedWithWarning', { message: value.warning }))
+        setSaving(false)
+        return
+      }
       onClose()
     } catch (failure) {
-      setError(dwExplainFailure(tr, failure))
+      const message = dwExplainFailure(tr, failure)
+      setError(message)
+      // Both: the line stays for context, the toast makes sure it was noticed.
+      setToast(message)
       setSaving(false)
     }
   }
 
+  // Credentials start empty and stay empty: no placeholder that looks like an
+  // account, and autofill is refused so the form never opens pre-filled with
+  // whatever the browser saved for some other site.
   const field = (key, label, props, hint) => h('label', { key, className: 'dw-form-row' }, [
     h('span', { key: 'l', className: 'dw-form-label' }, label),
     h('input', {
       key: 'i',
       className: 'dw-form-input',
+      name: `dw-manual-${key}`,
       value: form[key],
       spellCheck: false,
-      autoComplete: 'off',
+      autoComplete: props?.type === 'password' ? 'new-password' : 'off',
       onChange: update(key),
       ...props,
     }),
@@ -9386,14 +9674,134 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
             ]),
             h('span', { key: 'h', className: 'dw-form-hint' }, sourceId === '' ? tr('manualFromSavedHint') : tr('manualSourceHint')),
           ]),
-        field('label', tr('manualLabel'), { placeholder: tr('manualLabelPlaceholder') }, tr('manualLabelHint')),
-        h('div', { key: 'addr', className: 'dw-form-split' }, [
-          field('host', tr('manualHost'), { placeholder: 'mysql.internal' }),
-          field('port', tr('manualPort'), { inputMode: 'numeric', placeholder: '3306' }),
+        h('label', { key: 'kind', className: 'dw-form-row' }, [
+          h('span', { key: 'l', className: 'dw-form-label' }, tr('manualKind')),
+          h('select', {
+            key: 's',
+            className: 'dw-form-input',
+            value: form.kind,
+            onChange: update('kind'),
+          }, [
+            h('option', { key: 'mysql', value: 'mysql' }, tr('manualKindMysql')),
+            h('option', { key: 'yearning', value: 'yearning' }, tr('manualKindYearning')),
+          ]),
+          h('span', { key: 'h', className: 'dw-form-hint' }, form.kind === 'yearning' ? tr('manualKindYearningHint') : tr('manualKindMysqlHint')),
         ]),
-        field('user', tr('manualUser'), { placeholder: 'app_user' }),
-        field('password', tr('manualPassword'), { type: 'password' }),
-        field('database', tr('manualDatabase'), { placeholder: 'demo_order' }, tr('manualDatabaseHint')),
+        field('label', tr('manualLabel'), { placeholder: tr('manualLabelPlaceholder') }, tr('manualLabelHint')),
+        form.kind === 'yearning'
+          ? h('div', { key: 'yearning', className: 'dw-form' }, [
+            field('baseUrl', tr('manualBaseUrl'), { placeholder: 'https://yearning.example.com' }, tr('manualBaseUrlHint')),
+            field('username', tr('manualUser'), {}),
+            field('password', tr('manualPassword'), { type: 'password' }),
+            h('label', { key: 'login', className: 'dw-form-row' }, [
+              h('span', { key: 'l', className: 'dw-form-label' }, tr('manualLoginType')),
+              h('select', {
+                key: 's',
+                className: 'dw-form-input',
+                value: form.loginType,
+                onChange: update('loginType'),
+              }, [
+                h('option', { key: 'ldap', value: 'ldap' }, 'LDAP'),
+                h('option', { key: 'general', value: 'general' }, tr('manualLoginGeneral')),
+              ]),
+            ]),
+            h('label', { key: 'catalog-load', className: 'dw-form-row' }, [
+              h('span', { key: 'l', className: 'dw-form-label' }, tr('manualCatalog')),
+              h('button', {
+                key: 'b',
+                type: 'button',
+                className: 'dw-btn',
+                disabled: catalogBusy === true || form.baseUrl.trim() === '' || form.username.trim() === '',
+                onClick: () => void loadCatalog('idcs'),
+              }, catalogBusy === true ? tr('manualCatalogLoading') : tr('manualCatalogLoad')),
+              h('span', { key: 'h', className: 'dw-form-hint' }, tr('manualCatalogHint')),
+            ]),
+            catalog.version === 'v2'
+              ? h('label', { key: 'order-idc', className: 'dw-form-row' }, [
+                h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderIdc')),
+                h('select', {
+                  key: 's',
+                  className: 'dw-form-input',
+                  value: form.orderIdc,
+                  onChange: update('orderIdc'),
+                }, [
+                  h('option', { key: 'none', value: '' }, tr('manualOrderPick')),
+                  ...catalog.idcs.map((idc) => h('option', { key: idc, value: idc }, idc)),
+                ]),
+              ])
+              : null,
+            catalog.sources.length === 0
+              ? null
+              : h('label', { key: 'order-source', className: 'dw-form-row' }, [
+                h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderSource')),
+                h('select', {
+                  key: 's',
+                  className: 'dw-form-input',
+                  value: form.orderSourceId,
+                  onChange: chooseOrderSource,
+                }, [
+                  h('option', { key: 'none', value: '' }, tr('manualOrderPick')),
+                  ...catalog.sources
+                    .filter((item) => catalog.version !== 'v2' || form.orderIdc === '' || item.idc === form.orderIdc)
+                    .map((item) => h('option', { key: item.sourceId, value: item.sourceId }, item.source)),
+                ]),
+              ]),
+            catalog.databases.length === 0
+              ? null
+              : h('label', { key: 'order-db', className: 'dw-form-row' }, [
+                h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderDatabase')),
+                h('select', {
+                  key: 's',
+                  className: 'dw-form-input',
+                  value: form.orderDataBase,
+                  onChange: update('orderDataBase'),
+                }, [
+                  h('option', { key: 'none', value: '' }, tr('manualOrderPick')),
+                  ...catalog.databases.map((name) => h('option', { key: name, value: name }, name)),
+                ]),
+              ]),
+            catalogError === ''
+              ? null
+              : h('div', { key: 'catalog-error', className: 'dw-ai-error' }, h('div', { key: 'm', className: 'dw-ai-note' }, catalogError)),
+            field('orderText', tr('manualOrderText'), {}, tr('manualOrderTextHint')),
+            approvers.length === 0
+              ? field('orderAssigned', tr('manualOrderAssigned'), {}, tr('manualOrderAssignedHint'))
+              : h('label', { key: 'order-assigned', className: 'dw-form-row' }, [
+                h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderAssigned')),
+                h('select', {
+                  key: 's',
+                  className: 'dw-form-input',
+                  value: form.orderAssigned,
+                  onChange: update('orderAssigned'),
+                }, [
+                  h('option', { key: 'none', value: '' }, tr('manualOrderPick')),
+                  ...approvers.map((who) => h('option', { key: who, value: who }, who)),
+                ]),
+                h('span', { key: 'h', className: 'dw-form-hint' }, tr('manualOrderAssignedHint')),
+              ]),
+            h('label', { key: 'order-export', className: 'dw-form-row' }, [
+              h('span', { key: 'l', className: 'dw-form-label' }, tr('manualOrderExport')),
+              h('select', {
+                key: 's',
+                className: 'dw-form-input',
+                value: form.orderExport,
+                onChange: update('orderExport'),
+              }, [
+                h('option', { key: 'no', value: 'no' }, tr('manualOrderExportNo')),
+                h('option', { key: 'yes', value: 'yes' }, tr('manualOrderExportYes')),
+              ]),
+              h('span', { key: 'h', className: 'dw-form-hint' }, tr('manualOrderExportHint')),
+            ]),
+          ])
+          : h('div', { key: 'mysql', className: 'dw-form' }, [
+            h('div', { key: 'addr', className: 'dw-form-split' }, [
+              field('host', tr('manualHost'), { placeholder: 'mysql.internal' }),
+              field('port', tr('manualPort'), { inputMode: 'numeric', placeholder: '3306' }),
+            ]),
+            field('user', tr('manualUser'), {}),
+            field('password', tr('manualPassword'), { type: 'password' }),
+            field('database', tr('manualDatabase'), { placeholder: 'demo_order' }, tr('manualDatabaseHint')),
+          ]),
       ]),
       error === ''
         ? null
@@ -9416,6 +9824,7 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
         onClick: () => void save(),
       }, saving === true ? tr('manualSaving') : tr('manualSave')),
     ]),
+    toast === '' ? null : h(DwManualToast, { key: 'toast', message: toast, onDone: () => setToast('') }),
   ])
 }
 
@@ -9531,6 +9940,29 @@ function DwConfirmDialog({ tr, title, message, confirmLabel, onConfirm, onClose 
         onClick: () => void confirm(),
       }, confirmLabel),
     ]),
+  ])
+}
+
+/**
+ * A failure the user must not miss.
+ *
+ * The form's inline line is easy to scroll past — it sits under the buttons of a
+ * dialog the user is already closing. This floats above the modal for a few
+ * seconds, so a rejected save is announced instead of silently staying open.
+ */
+function DwManualToast({ message, onDone }) {
+  useEffect(() => {
+    const timer = setTimeout(() => { if (typeof onDone === 'function') onDone() }, 8000)
+    return () => clearTimeout(timer)
+  }, [message])
+
+  return h('div', {
+    className: 'dw-toast',
+    role: 'alert',
+    onClick: () => { if (typeof onDone === 'function') onDone() },
+  }, [
+    h(DwIcon, { key: 'i', name: 'info', size: 14 }),
+    h('span', { key: 'm' }, message),
   ])
 }
 
@@ -10062,6 +10494,62 @@ function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
         }, tr('optimizeCopy'))
         : null,
       h('button', { key: 'close', type: 'button', className: 'dw-btn dw-btn-accent', onClick: onClose }, tr('close')),
+    ]),
+  ])
+}
+
+// ---- 67-envinfo.js -------------------------------------------------------
+/**
+ * The environment's own properties.
+ *
+ * A manual connection — and a Yearning one in particular — is configured somewhere
+ * the tree does not show: an address, an account, a login mode. Without this dialog
+ * the only way to check "which Yearning instance is this row" was to open the add
+ * form again, which is also the one place that would happily overwrite it.
+ *
+ * Only what is safe to show: never a password, never a token.
+ */
+
+/** One label/value line; skips itself when the value is empty. */
+function dwEnvInfoRow(key, label, value) {
+  const text = String(value ?? '').trim()
+  if (text === '') return null
+  return h('div', { key, className: 'dw-env-info-row' }, [
+    h('span', { key: 'l', className: 'dw-env-info-label' }, label),
+    h('span', { key: 'v', className: 'dw-env-info-value', title: text }, text),
+  ])
+}
+
+function DwEnvInfoDialog({ tr, env, onClose }) {
+  const yearly = env?.yearly === true
+  const address = yearly
+    ? env.baseUrl
+    : [env.instanceHost, env.instancePort === undefined ? undefined : String(env.instancePort)].filter((part) => part !== undefined && part !== '').join(':')
+  const account = yearly ? env.account : env.instanceUser
+  const rows = [
+    dwEnvInfoRow('name', tr('envInfoName'), env?.label),
+    dwEnvInfoRow('type', tr('envInfoType'), yearly ? `Yearning · ${env.yearlyVersion ?? 'v3'}` : tr('envInfoMysql')),
+    dwEnvInfoRow('addr', yearly ? tr('envInfoAddress') : tr('envInfoHost'), address),
+    dwEnvInfoRow('account', tr('envInfoAccount'), account),
+    yearly
+      ? dwEnvInfoRow('login', tr('envInfoLogin'), env.loginType === 'general' ? tr('manualLoginGeneral') : 'LDAP')
+      : null,
+    dwEnvInfoRow('instances', tr('envInfoInstances'), env?.instanceCount),
+    dwEnvInfoRow('databases', tr('envInfoDatabases'), env?.databaseCount),
+  ].filter((row) => row !== null)
+
+  return h(DwModal, { onClose, label: tr('envInfoTitle') }, [
+    h('div', { key: 'title', className: 'dw-modal-title' }, [
+      h(DwIcon, { key: 'i', name: 'server', size: 15 }),
+      h('span', { key: 't' }, tr('envInfoTitle')),
+    ]),
+    h('div', { key: 'body', className: 'dw-modal-body' }, [
+      rows.length === 0
+        ? h('div', { key: 'empty', className: 'dw-ai-note' }, tr('envInfoEmpty'))
+        : h('div', { key: 'rows', className: 'dw-env-info' }, rows),
+    ]),
+    h('div', { key: 'foot', className: 'dw-modal-foot' }, [
+      h('button', { key: 'ok', type: 'button', className: 'dw-btn dw-btn-accent', onClick: onClose }, tr('envInfoClose')),
     ]),
   ])
 }

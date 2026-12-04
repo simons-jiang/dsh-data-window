@@ -248,6 +248,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
   const tr = typeof translate === 'function' ? translate : (key) => key
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState)
   const [menu, setMenu] = useState(null)
+  const [envInfoTarget, setEnvInfoTarget] = useState(null)
   const [editorHeight, setEditorHeight] = useState(168)
   const [sideWidth, setSideWidth] = useState(() => dwReadSideWidth())
   const [logHeight, setLogHeight] = useState(() => dwReadLogHeight())
@@ -646,7 +647,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       store,
       state,
       tr,
-      onContextMenu: (event, node) => setMenu({ x: event.clientX, y: event.clientY, node }),
+      onContextMenu: (event, node, row) => setMenu({ x: event.clientX, y: event.clientY, node, row }),
       onChooseDatabases: (node) => setSchemaTarget(node),
     }),
   ])
@@ -700,7 +701,8 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
               tab: activeTab,
               tr,
               height: editorHeight,
-              schema: state.schemas?.get(activeTab.dbId),
+              // A Yearning tab has no direct connection, so no schema map to hand over.
+              schema: activeTab.channel === 'yearning' ? undefined : state.schemas?.get(activeTab.dbId),
               favorites: state.favorites ?? [],
               onRun: (statement) => void store.runActiveTab(statement),
               onOpenTable: (reference, point) => void openTableFromEditor(reference, point),
@@ -777,8 +779,18 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     const rect = panelRef.current?.getBoundingClientRect?.()
     const width = 210
     const height = 230
+    // A context menu opens at the pointer, like every other context menu; only the
+    // panel's edges clamp it, because the panel is what clips it.
+    const anchor = menu.row
     const left = rect === undefined ? menu.x : Math.min(menu.x, rect.right - width)
-    const top = rect === undefined ? menu.y : Math.min(menu.y, rect.bottom - height)
+    // Not enough room below the pointer: flip above it rather than shrinking to the
+    // panel's bottom edge.
+    const flipTop = anchor === undefined ? menu.y : anchor.top - height - 2
+    const top = rect === undefined
+      ? menu.y
+      : Math.min(menu.y, rect.bottom - height) < menu.y && flipTop > rect.top
+        ? flipTop
+        : Math.min(menu.y, rect.bottom - height)
     menuLayer = h(React.Fragment, null, [
       h('div', { key: 'backdrop', className: 'dw-backdrop', onClick: () => setMenu(null), onContextMenu: (event) => { event.preventDefault(); setMenu(null) } }),
       h('div', {
@@ -799,6 +811,7 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
         (node) => openDdlDialog(node),
         (favorite) => setFavoriteDraft({ ...favorite }),
         (favorite) => setRemoveFavoriteTarget(favorite),
+        (node) => setEnvInfoTarget(node),
       )),
     ])
   }
@@ -883,6 +896,12 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
         setRemoveEnvTarget(null)
       },
     }),
+    envInfoTarget === null ? null : h(DwEnvInfoDialog, {
+      key: 'env-info-dialog',
+      tr,
+      env: envInfoTarget,
+      onClose: () => setEnvInfoTarget(null),
+    }),
     renameTarget === null ? null : h(DwRenameEnvDialog, {
       key: 'rename-dialog',
       store,
@@ -933,7 +952,7 @@ function dwClock(date) {
 }
 
 /** The context menu of one node. */
-function dwMenuItems(node, store, tr, close, openSchemaDialog, openRenameEnv, openRemoveEnv, openDdlDialog, openFavoriteDialog, confirmRemoveFavorite) {
+function dwMenuItems(node, store, tr, close, openSchemaDialog, openRenameEnv, openRemoveEnv, openDdlDialog, openFavoriteDialog, confirmRemoveFavorite, openEnvInfo) {
   const items = []
   const add = (key, label, shortcut, run, tone) => items.push(h('button', {
     key,
@@ -983,6 +1002,7 @@ function dwMenuItems(node, store, tr, close, openSchemaDialog, openRenameEnv, op
     }
   } else if (node.kind === 'env') {
     add('expand', tr('menuExpand'), '', () => void store.toggleNode(node))
+    add('env-info', tr('menuEnvInfo'), '', () => openEnvInfo(node))
     if (node.manual === true) {
       add('rename', tr('renameEnvironment'), '', () => openRenameEnv(node))
       add('remove-env', tr('removeEnvironment'), '', () => openRemoveEnv(node), 'dw-menu-danger')

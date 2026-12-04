@@ -743,15 +743,40 @@ const DW_CSS = `
 .dw-log-ok { color: var(--dsw-alias-state-success-primary, #46b980); }
 .dw-log-warn { color: var(--dsw-alias-state-warn-primary, #d9a23c); }
 
+/* Environment properties: a label column and a value column, aligned. */
+.dw-env-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dw-env-info-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, #2f333b);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.dw-env-info-row:last-child { border-bottom: none; }
+.dw-env-info-label { color: var(--dsw-alias-label-secondary, #8b919d); }
+.dw-env-info-value {
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .dw-menu {
   position: fixed;
   z-index: 40;
   min-width: 190px;
   padding: 4px;
-  border-radius: 8px;
-  border: 1px solid var(--dsw-alias-border-l2, #3d424b);
-  background: var(--dsw-alias-bg-overlay, #23262d);
-  box-shadow: 0 10px 26px rgba(0,0,0,.42);
+  border-radius: 10px;
+  /* Same surface and hairline DSH's own menus use, so a context menu opened over the
+     panel reads as one family with the menus opened over the host UI. */
+  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, .12));
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2, #ffffff));
+  box-shadow: var(--dsw-elevation-prominent, 0 0 0 .5px rgba(0, 0, 0, .16), 0 3px 8px 0 rgba(0, 0, 0, .04));
 }
 .dw-tabmenu-backdrop {
   position: fixed;
@@ -765,13 +790,18 @@ const DW_CSS = `
   overflow-y: auto;
   overscroll-behavior: contain;
   min-width: 232px;
-  padding: 5px;
-  border: 0.5px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, .1));
-  border-radius: var(--dsw-radius-md, 10px);
-  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2, #23262b));
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, .08));
+  border-radius: 10px;
+  /* The same surface, hairline and elevation as the tree menu, so the two context
+     menus are one family with DSH's own. */
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2, #ffffff));
   backdrop-filter: var(--dsw-menu-backdrop-filter, none);
-  box-shadow: var(--dsw-elevation-prominent, 0 12px 32px rgba(0, 0, 0, .35));
-  color: var(--dsw-alias-label-primary, inherit);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, .04),
+    0 3px 8px 0 rgba(0, 0, 0, .04),
+    0 0px 20px 0 rgba(0, 0, 0, .05);
+  color: var(--dsw-alias-label-primary, #0f1115);
 }
 .dw-tabmenu-item {
   display: flex;
@@ -781,7 +811,7 @@ const DW_CSS = `
   height: 27px;
   padding: 0 9px;
   border: 0;
-  border-radius: var(--dsw-radius-sm, 6px);
+  border-radius: var(--dsw-radius-sm, 7px);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -790,7 +820,7 @@ const DW_CSS = `
   text-align: left;
   cursor: default;
 }
-.dw-tabmenu-item:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, .08)); }
+.dw-tabmenu-item:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b8bf5) 22%, transparent); }
 .dw-tabmenu-item:disabled { opacity: .45; }
 .dw-tabmenu-item:focus-visible {
   outline: none;
@@ -812,7 +842,7 @@ const DW_CSS = `
 }
 .dw-menu-note {
   padding: 4px 8px 5px;
-  color: var(--dsw-alias-label-secondary, #8b919d);
+  color: var(--dsw-alias-label-secondary, #6b7280);
   font-size: 11px;
 }
 .dw-menu-item {
@@ -820,19 +850,21 @@ const DW_CSS = `
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 8px;
+  padding: 6px 8px;
   border: none;
-  border-radius: 5px;
+  border-radius: 7px;
   background: transparent;
-  color: var(--dsw-alias-label-primary, #e6e8ec);
+  color: var(--dsw-alias-label-primary, #0f1115);
   cursor: pointer;
   font-size: 12px;
   text-align: left;
 }
-.dw-menu-item:hover { background: var(--dsw-alias-bg-layer-2, #33373f); }
+/* The hover tint is the tree's own selection tint, so picking an item from the
+   menu looks like selecting a row — the same brand-coloured wash. */
+.dw-menu-item:hover { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b8bf5) 22%, transparent); }
 .dw-menu-item:disabled { opacity: .45; cursor: default; }
 .dw-menu-item:disabled:hover { background: transparent; }
-.dw-menu-shortcut { margin-left: auto; color: var(--dsw-alias-label-secondary, #8b919d); font-size: 11px; }
+.dw-menu-shortcut { margin-left: auto; color: var(--dsw-alias-label-secondary, #6b7280); font-size: 11px; }
 .dw-backdrop { position: fixed; inset: 0; z-index: 39; }
 .dw-splitter {
   width: 5px;
@@ -946,6 +978,30 @@ const DW_CSS = `
 .dw-tip-name { font-weight: 600; }
 .dw-tip-type { color: var(--dsw-alias-label-secondary, #8b919d); }
 .dw-tip-comment { margin-top: 3px; word-break: break-word; white-space: pre-wrap; }
+
+/* A failure that must not be missed: above the dialog, readable for a few seconds. */
+.dw-toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--dsw-alias-state-error-primary, #e5484d);
+  background: var(--dsw-alias-bg-layer-1, #1c1f26);
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+  font-size: 12.5px;
+  line-height: 1.5;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  cursor: pointer;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .dw-modal {
   position: fixed;

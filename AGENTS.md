@@ -24,11 +24,12 @@ DSH 数据库窗口插件：资源树 + 每个库一个只读 SQL 工作台。�
 | `src/host/cache.js` | 每个工作区一份发现缓存（文件指纹 + 插件版本），0600，写临时文件再 rename |
 | `src/host/consoles.js` | 每个工作区一份 SQL 控制台快照（只存语句，0600，原子写） |
 | `src/host/ai.js` | AI 兜底：证据收集与脱敏、提示词、候选解析、凭据回读、连接校验、内存缓存 |
-| `src/host/manual.js` | 手动连接：全机共享一份 0600 条目文件（首次启动合并旧的按工作区文件）+ 环境/实例/库与连接目标表 |
+| `src/host/yearning.js` | Yearning 通道，3.x 与 2.x 两套（3.x：`source_id` + WebSocket/msgpack；2.x：`idc` + 数据源名 + `POST /query/results`），版本按数据源列表结构自动识别。Yearning 在树里**是一个环境**（每个手动条目一个），连接 id 用 `y:<entryId>|<sourceId>|<database>` 前缀，`tables/columns/schema/ddl/count/query` 由 rpc 按前缀路由过来；凭据只存在手动条目的 0600 文件里 |
+| `src/host/manual.js` | 手动连接：全机共享一份 0600 条目文件（首次启动合并旧的按工作区文件）+ 环境/实例/库与连接目标表；`kind` 区分 MySQL 直连与 Yearning，Yearning 条目额外带审批目标（环境/数据源/库/审核人/说明/导出） |
 | `src/host/catalog.js` | 本机已解析/已手动添加的连接目录（跨工作区去重，列表不含密码，保存时按 id 取密码） |
 | `src/host/remembered.js` | 记住用户勾选的库（全机共享一份 0600 文件），下次发现时并进实例 |
 | `src/host/shared.js` | 把各工作区发现结果 + 共享手动连接 + 共享勾选库拼成**同一棵树**，并返回本工作区的 `focus`；本项目发现出来的库带 `inWorkspace: true`（树是全机共享的，别的项目的库也会挂进来，`openSql` 靠这个标记选库） |
-| `src/client/*.js` | 面板源码，`node build.mjs` 拼成单文件 `client.js` |
+| `src/client/*.js` | 面板源码，`node build.mjs` 拼成单文件 `client.js`（`67-envinfo.js` 是右键「环境属性」弹窗） |
 | `build.mjs` | 拼接 + 注入语言字典 + 未定义 helper 检查 + 去掉模块语法 |
 | `locale/{en,zh}.json` | 显示名（`meta`）+ 全部界面文案，客户端把它内联进 bundle |
 | `test/ui-verify.mjs` | CDP 驱动的界面验证脚本（真实鼠标/键盘） |
