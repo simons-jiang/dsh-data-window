@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0] — 2026-12-04
+
+### Changed
+
+- The window speaks the language chosen in DSH's general settings, immediately:
+  switching between 中文 and English re-labels the explorer, the workbench, the
+  dialogs and the run log without a reload. Two places used to stay behind — the
+  resource tree kept the rows it had built in the old language (its cache did not
+  depend on the locale), and the completion popup's details (`N columns`,
+  `referenced`, `keyword`) were hardcoded Chinese — both follow now, so nothing
+  Chinese survives in an English window. A language this plugin ships no dictionary
+  for (日本語, Español, …) falls back to English through DSH's own fallback chain
+  rather than mixing languages.
+- English count labels use the right number: `1 instance · 1 database`,
+  `3 environments`, `100 rows`, `1 saved statement` — the previous copy read
+  "1 instances" and "1 rows".
+
 ## [0.1.9] — 2026-12-03
 
 ### Added
