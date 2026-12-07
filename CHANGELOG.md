@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.2.1] — 2026-12-07
+
+### Added
+
+- A database that only Yearning can reach is now an environment in the same tree
+  instead of a separate tab: add it as a manual connection of type **Yearning** and
+  its datasources appear as instances, with their databases, tables and columns
+  browsable and readable under the same read-only rules as everything else. Both
+  Yearning 3.x (`source_id`, WebSocket + msgpack) and 2.x (`idc` + datasource name,
+  plain HTTP) work; the generation is recognised from the shape of the datasource
+  list, so there is nothing to choose.
+- The query application Yearning asks for before it answers is now configured by the
+  user: environment, datasource, database, approver, note and export flag are picked
+  or typed in the add-connection form — the candidate values are read from the
+  instance and the plugin never invents them.
+- An environment's context menu has **Environment properties**: address, account,
+  login mode, Yearning generation and the instance/database counts, never a password.
+
+### Changed
+
+- An application is submitted at most once per datasource per run. The key lives in
+  memory — closing DSH clears it — is refreshed by a successful query and expires
+  with the application, so an expired one is submitted again instead of leaving the
+  database unreadable.
+- The context menus (tree and tab) follow the theme's own surface, border, elevation
+  and selection tint, so a hovered item looks like a selected row rather than a grey
+  box on a differently coloured panel. They open at the pointer again.
+- A rejected save in the add-connection form is announced by a floating message that
+  names the failing endpoint, instead of a line under the buttons that is easy to
+  miss.
+- The account and password fields start empty: the placeholder that read like a saved
+  account is gone and autofill is refused.
+
 ## [0.2.0] — 2026-12-04
 
 ### Changed
