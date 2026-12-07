@@ -8,8 +8,28 @@ read-only SQL workbench per database. When a project's configuration cannot be r
 can supply the connection — and either way it is proven with a real read-only
 connection before it enters the tree.
 
+## Screenshots
+
+![Resource tree and read-only workbench](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/workbench.png)
+
+*Environments → instances → databases → tables → columns on the left; one read-only
+SQL workbench per database on the right, with elapsed time, row count and an
+automatic limit.*
+
+![Create statement with F4](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/ddl.png)
+
+*`F4` shows the create statement and column types without writing any SQL.*
+
 ## Features
 
+- **Yearning as an environment** — a production database often sits behind a
+  Yearning instance. Rather than adding a tab, each Yearning connection becomes one
+  environment in the same tree: its datasources are the instances, and the databases,
+  tables and columns below them are read-only like any other. Both the 3.x contract
+  (`source_id`, WebSocket + msgpack) and the 2.x one (`idc` + datasource name, plain
+  HTTP) are supported, picked automatically. When Yearning asks for a query
+  application first, the one the user configured — environment, datasource, database,
+  approver, note, export flag — is submitted, once per datasource per run.
 - **Workspace-driven discovery** — `bootstrap.yml` → Nacos data-id → whichever
   data-id defines each `${…}` placeholder, resolved the way the JVM does it. No
   configuration file name is assumed. Only the data sources this project declares
