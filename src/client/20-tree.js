@@ -86,6 +86,10 @@ function dwBuildTree(state, tr, mode = 'databases') {
         key: envKey,
         kind: 'env',
         label: environment.label,
+        // The icon distinguishes the channel; the tooltip says it in words.
+        title: environment.yearning === true
+          ? `${tr('envTypeYearning')} · ${environment.label}`
+          : `${tr('envTypeMysql')} · ${environment.label}`,
         detail: `${environment.instances.length} ${tr('envInstances', { s: dwPluralSuffix(environment.instances.length) })} · ${environment.databaseCount} ${tr('envDatabases', { s: dwPluralSuffix(environment.databaseCount) })}`,
         env: environment.env,
         instanceCount: environment.instances.length,
@@ -156,7 +160,7 @@ function dwVisibleRows(state, tr) {
 /** The icon of one node. */
 function dwNodeIconName(node) {
   switch (node.kind) {
-    case 'env': return 'env'
+    case 'env': return node.yearly === true ? 'link' : 'database'
     case 'instance': return 'instance'
     case 'database': return 'database'
     case 'view': return 'view'

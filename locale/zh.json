@@ -394,5 +394,7 @@
   "manualOrderIdc": "环境",
   "manualOrderSource": "数据源",
   "manualOrderDatabase": "库",
-  "manualOrderPick": "请选择"
+  "manualOrderPick": "请选择",
+  "envTypeMysql": "MySQL 直连环境",
+  "envTypeYearning": "Yearning 环境"
 }

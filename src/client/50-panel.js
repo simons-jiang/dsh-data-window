@@ -539,9 +539,9 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     h('button', {
       key: 'sidebar',
       type: 'button',
-      className: 'dw-btn dw-btn-icon',
+      className: 'dw-btn dw-btn-icon dw-hint',
       onClick: toggleSidebar,
-      title: sidebarHidden ? tr('showSidebar') : tr('hideSidebar'),
+      'data-tip': sidebarHidden ? tr('showSidebar') : tr('hideSidebar'),
       'aria-label': sidebarHidden ? tr('showSidebar') : tr('hideSidebar'),
     }, h(DwIcon, { name: 'panel', size: 13 })),
   ])
@@ -579,19 +579,19 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       h('button', {
         key: 'reload-workspace',
         type: 'button',
-        className: 'dw-btn dw-btn-icon',
+        className: 'dw-btn dw-btn-icon dw-hint',
         disabled: state.root === '' || state.refreshing === true || state.phase === 'loading',
         onClick: () => void store.loadDiscovery({ refresh: true }),
-        title: tr('refreshHint'),
+        'data-tip': tr('refreshHint'),
         'aria-label': tr('refresh'),
       }, h(DwIcon, { key: 'i', name: state.refreshing === true || state.phase === 'loading' ? 'spinner' : 'refresh', size: 12 })),
       h('button', {
         key: 'ai',
         type: 'button',
-        className: 'dw-btn dw-btn-icon',
+        className: 'dw-btn dw-btn-icon dw-hint',
         disabled: state.root === '' || state.aiRunning === true,
         onClick: () => setAiOpen(true),
-        title: tr('aiOpenHint'),
+        'data-tip': tr('aiOpenHint'),
         'aria-label': tr('aiOpen'),
       }, h(DwIcon, { key: 'i', name: state.aiRunning === true ? 'spinner' : 'ai', size: 12 })),
       h('button', {
@@ -599,10 +599,10 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
         // 'manual', and duplicate keys make React reuse one node for both.
         key: 'add-manual',
         type: 'button',
-        className: 'dw-btn dw-btn-icon',
+        className: 'dw-btn dw-btn-icon dw-hint',
         disabled: state.root === '',
         onClick: () => setManualOpen(true),
-        title: tr('manualOpenHint'),
+        'data-tip': tr('manualOpenHint'),
         'aria-label': tr('manualOpen'),
       }, h(DwIcon, { key: 'i', name: 'plus', size: 12 })),
     ]),

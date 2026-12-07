@@ -400,6 +400,8 @@ window.__ModuleLoader__.load({
     "manualOrderSource": "Datasource",
     "manualOrderDatabase": "Database",
     "manualOrderPick": "Choose…",
+    "envTypeMysql": "Direct MySQL environment",
+    "envTypeYearning": "Yearning environment",
   }
   const DW_TEXT_ZH = {
     "openPanel": "数据窗口",
@@ -793,6 +795,8 @@ window.__ModuleLoader__.load({
     "manualOrderSource": "数据源",
     "manualOrderDatabase": "库",
     "manualOrderPick": "请选择",
+    "envTypeMysql": "MySQL 直连环境",
+    "envTypeYearning": "Yearning 环境",
   }
 
 // ---- 00-css.js -----------------------------------------------------------
@@ -2147,6 +2151,37 @@ const DW_CSS = `
 .dw-schema-row.locked { cursor: default; color: var(--dsw-alias-label-secondary, #8b919d); }
 .dw-schema-box { accent-color: var(--dsw-alias-state-business-primary, #4b8bf5); }
 .dw-schema-name { flex: 0 1 auto; }
+
+/* An icon-only control says what it does on hover; a native title waits a second
+   and cannot be styled, which is too late for a row of unlabelled buttons. */
+.dw-hint { position: relative; }
+.dw-hint::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 45;
+  width: max-content;
+  max-width: 240px;
+  padding: 5px 8px;
+  border: 1px solid var(--dsw-alias-border-l1, #31353d);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-2, #262930);
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: none;
+  transition: opacity 90ms ease 140ms, transform 90ms ease 140ms;
+}
+.dw-hint:hover::after, .dw-hint:focus-visible::after { opacity: 1; transform: none; }
 
 
 `
@@ -4809,6 +4844,10 @@ function dwBuildTree(state, tr, mode = 'databases') {
         key: envKey,
         kind: 'env',
         label: environment.label,
+        // The icon distinguishes the channel; the tooltip says it in words.
+        title: environment.yearning === true
+          ? `${tr('envTypeYearning')} · ${environment.label}`
+          : `${tr('envTypeMysql')} · ${environment.label}`,
         detail: `${environment.instances.length} ${tr('envInstances', { s: dwPluralSuffix(environment.instances.length) })} · ${environment.databaseCount} ${tr('envDatabases', { s: dwPluralSuffix(environment.databaseCount) })}`,
         env: environment.env,
         instanceCount: environment.instances.length,
@@ -4879,7 +4918,7 @@ function dwVisibleRows(state, tr) {
 /** The icon of one node. */
 function dwNodeIconName(node) {
   switch (node.kind) {
-    case 'env': return 'env'
+    case 'env': return node.yearly === true ? 'link' : 'database'
     case 'instance': return 'instance'
     case 'database': return 'database'
     case 'view': return 'view'
@@ -8539,9 +8578,9 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     h('button', {
       key: 'sidebar',
       type: 'button',
-      className: 'dw-btn dw-btn-icon',
+      className: 'dw-btn dw-btn-icon dw-hint',
       onClick: toggleSidebar,
-      title: sidebarHidden ? tr('showSidebar') : tr('hideSidebar'),
+      'data-tip': sidebarHidden ? tr('showSidebar') : tr('hideSidebar'),
       'aria-label': sidebarHidden ? tr('showSidebar') : tr('hideSidebar'),
     }, h(DwIcon, { name: 'panel', size: 13 })),
   ])
@@ -8579,19 +8618,19 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
       h('button', {
         key: 'reload-workspace',
         type: 'button',
-        className: 'dw-btn dw-btn-icon',
+        className: 'dw-btn dw-btn-icon dw-hint',
         disabled: state.root === '' || state.refreshing === true || state.phase === 'loading',
         onClick: () => void store.loadDiscovery({ refresh: true }),
-        title: tr('refreshHint'),
+        'data-tip': tr('refreshHint'),
         'aria-label': tr('refresh'),
       }, h(DwIcon, { key: 'i', name: state.refreshing === true || state.phase === 'loading' ? 'spinner' : 'refresh', size: 12 })),
       h('button', {
         key: 'ai',
         type: 'button',
-        className: 'dw-btn dw-btn-icon',
+        className: 'dw-btn dw-btn-icon dw-hint',
         disabled: state.root === '' || state.aiRunning === true,
         onClick: () => setAiOpen(true),
-        title: tr('aiOpenHint'),
+        'data-tip': tr('aiOpenHint'),
         'aria-label': tr('aiOpen'),
       }, h(DwIcon, { key: 'i', name: state.aiRunning === true ? 'spinner' : 'ai', size: 12 })),
       h('button', {
@@ -8599,10 +8638,10 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
         // 'manual', and duplicate keys make React reuse one node for both.
         key: 'add-manual',
         type: 'button',
-        className: 'dw-btn dw-btn-icon',
+        className: 'dw-btn dw-btn-icon dw-hint',
         disabled: state.root === '',
         onClick: () => setManualOpen(true),
-        title: tr('manualOpenHint'),
+        'data-tip': tr('manualOpenHint'),
         'aria-label': tr('manualOpen'),
       }, h(DwIcon, { key: 'i', name: 'plus', size: 12 })),
     ]),

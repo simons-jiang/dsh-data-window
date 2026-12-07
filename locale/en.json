@@ -394,5 +394,7 @@
   "manualOrderIdc": "Environment",
   "manualOrderSource": "Datasource",
   "manualOrderDatabase": "Database",
-  "manualOrderPick": "Choose…"
+  "manualOrderPick": "Choose…",
+  "envTypeMysql": "Direct MySQL environment",
+  "envTypeYearning": "Yearning environment"
 }
