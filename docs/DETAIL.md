@@ -4,15 +4,19 @@
 
 ## 预览
 
-![资源树与只读工作台](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/workbench.png)
+![SQL 编写：关键字、函数、字符串与注释各用各的颜色](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/sql-editor.png)
 
-左边是「环境 → 实例 → 库 → 表 → 字段」的树，右边每个库一个只读 SQL 工作台：结果显示成网格，带耗时与行数，超过上限自动截断。
+左边是「环境 → 实例 → 库 → 表 → 字段」的树，右边每个库一个只读 SQL 工作台。写语句时关键字、类型、函数、字符串、数字与注释各用各的颜色，输入表名或字段名会补全。
 
-![按 F4 查看建表语句](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/ddl.png)
+![查询窗口：结果网格、字段类型、耗时与行数](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/query-result.png)
 
-按 `F4` 直接看建表语句与字段类型，不用先写 SQL。
+跑完的语句留在编辑器里，下面是结果网格：每列表头标出表里声明的类型，带耗时、行数与上限，可导出当前页。
 
-> 截图裁掉了宿主的侧栏与 Git 面板。示例是一个 `demo-shop` 演示工作区（`demo` 环境 / `mysql-main` 实例 / `mysql` 系统库，经本地 `127.0.0.1` 转发），不含真实主机、业务库表或个人信息。
+![按 F4 查看建表语句](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/ddl-f4.png)
+
+按 `F4` 直接看建表语句、字段类型与注释，不用先写 SQL。
+
+> 截图裁掉了宿主的侧栏与 Git 面板，来自 `dsh-demo-order` 演示工作区（本地 MySQL `127.0.0.1:3306` / `demo_order`），不含真实主机、业务库表或个人信息。
 
 ## Yearning 也是一个环境
 

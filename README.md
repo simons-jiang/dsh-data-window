@@ -10,20 +10,26 @@ connection before it enters the tree.
 
 ## Features
 
-The window is one browsable tree plus one read-only SQL workbench per database:
+Writing a statement, running it and checking a table's create statement happen in
+the same window — the resource tree on the left, one read-only SQL workbench per
+database on the right:
 
-![Resource tree and read-only workbench](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/workbench.png)
+![SQL editing with the resource tree](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/sql-editor.png)
 
-*Environments → instances → databases → tables → columns on the left; one read-only
-SQL workbench per database on the right, with elapsed time, row count and an
-automatic limit.*
+*Writing SQL: keywords, types, functions, strings, numbers and comments each keep
+their own colour, with completion for tables, columns and keywords.*
 
-`F4` (or `⌘/Ctrl + Shift + D`) shows a table's create statement — column types, keys
-and options — without writing any SQL:
+![Query result grid](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/query-result.png)
 
-![Create statement with F4](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/ddl.png)
+*Running it: the grid names each column's declared type and shows the row count and
+elapsed time, with a row limit and export; the statement stays in the editor above.*
 
-*The create statement, copyable, over the same tree the table came from.*
+`F4` (or `⌘/Ctrl + Shift + D`) shows a table's create statement without writing any
+SQL:
+
+![Create statement with F4](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/ddl-f4.png)
+
+*The create statement, comments and keys included, copyable.*
 
 The list below covers the window feature by feature.
 
