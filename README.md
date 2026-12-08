@@ -8,7 +8,9 @@ read-only SQL workbench per database. When a project's configuration cannot be r
 can supply the connection — and either way it is proven with a real read-only
 connection before it enters the tree.
 
-## Screenshots
+## Features
+
+The window is one browsable tree plus one read-only SQL workbench per database:
 
 ![Resource tree and read-only workbench](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/workbench.png)
 
@@ -16,11 +18,14 @@ connection before it enters the tree.
 SQL workbench per database on the right, with elapsed time, row count and an
 automatic limit.*
 
+`F4` (or `⌘/Ctrl + Shift + D`) shows a table's create statement — column types, keys
+and options — without writing any SQL:
+
 ![Create statement with F4](https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/docs/screenshots/ddl.png)
 
-*`F4` shows the create statement and column types without writing any SQL.*
+*The create statement, copyable, over the same tree the table came from.*
 
-## Features
+The list below covers the window feature by feature.
 
 - **Yearning as an environment** — a production database often sits behind a
   Yearning instance. Rather than adding a tab, each Yearning connection becomes one

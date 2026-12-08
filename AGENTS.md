@@ -33,8 +33,17 @@ DSH 数据库窗口插件：资源树 + 每个库一个只读 SQL 工作台。�
 | `build.mjs` | 拼接 + 注入语言字典 + 未定义 helper 检查 + 去掉模块语法 |
 | `locale/{en,zh}.json` | 显示名（`meta`）+ 全部界面文案，客户端把它内联进 bundle |
 | `test/ui-verify.mjs` | CDP 驱动的界面验证脚本（真实鼠标/键盘） |
-| `docs/screenshots/` | 验证留档（工作台、建表语句） |
+| `docs/screenshots/` | 验证留档（工作台、建表语句），同时是插件市场卡片与详情页的图源 |
+| `screenshots.json` | 插件市场截图清单（仓库根、仓库内相对路径、最多 8 张），awesome-dsh-plugin 每晚构建按它取图：卡片取前 3 张，详情弹窗前 6 张 |
 | `docs/BRIDGE.md` | 与代码工作区（`dsh-ide-window`）的事件桥契约：能力标记、请求/回执、动作与失败码 |
+
+## 插件市场截图（screenshots.json）
+
+- 市场卡片的缩略图**不是**从 README 自动抓的：awesome-dsh-plugin 的目录构建先读插件仓库根的 `screenshots.json`，再把它解析成 `https://raw.githubusercontent.com/simons-jiang/dsh-data-window/HEAD/<path>`。缺这个文件时卡片没有缩略图（0.2.1 的卡片即如此），只有详情弹窗会退回 README 抓图。README 的图是给 GitHub / npm 读者看的，两处都要有。
+- 文件格式：JSON 数组，元素是仓库内相对路径（不能以 `/` 开头、不能含 `..`），最多 8 张；也接受 `{"screenshots": [...]}`。绝对地址仅限 GitHub 自家图片域名（raw / user-images / camo / github.com）。
+- 时序：那个构建每晚 **02:23 UTC**（北京时间约 10:23）跑一次并刷新市场目录，改 npm 版本、重发 npm 都**不影响**取图——图只认 GitHub HEAD 上的这个文件。所以推上 `main` 后要等下一次目录构建，卡片才会出现缩略图。
+- 改图时四处一起对齐：`screenshots.json`、`README.md` 的功能介绍、`docs/DETAIL.md` 的预览、`package.json` 的 `files`（`docs/` 已覆盖截图，新增根目录文件要单独列）。
+- README / DETAIL 里用 `https://raw.githubusercontent.com/simons-jiang/dsh-data-window/main/...` 绝对地址（npm 页面也能显示）；`screenshots.json` 用相对路径。
 
 ## 开发循环
 
