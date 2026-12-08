@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.2] — 2026-12-08
+
+### Added
+
+- The settings page now shows the plugin's own version in its top-right corner.
+  Opening the page reads npm's `latest` tag once and says so in place — "up to date"
+  when the running version matches, "new version x.y.z" when it does not — and the
+  **Update version** button checks again before doing anything: a matching version
+  answers "Already on the latest version" without reinstalling, a newer one is
+  installed through the profile's plugin manager, and the page names the version
+  that is now on disk. The three refusals (linked install, no plugin manager, an
+  install the manager turns down) each get their own sentence in the page's locale.
+
+### Changed
+
+- The settings page is laid out like the code workspace's settings: a two-column
+  split with the groups in a left navigation (display, AI fallback, shortcuts,
+  storage) and only the chosen group's rows on the right, separated by hairlines
+  with the control on the right. One long column of sections is gone.
+- The AI model picker opened from the settings page now paints above DSH's settings
+  sheet instead of behind it, so choosing a model from there shows the dialog.
+
 ## [0.2.1] — 2026-12-07
 
 ### Added
