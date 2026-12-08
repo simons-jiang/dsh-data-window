@@ -73,7 +73,7 @@ function dwPortal(node) {
  *   centring — a dialog opened *from* a click belongs where the click happened.
  * @param {string} [props.label] accessible name of the dialog.
  */
-function DwModal({ onClose, busy = false, className = undefined, label = undefined, anchor = null, children }) {
+function DwModal({ onClose, busy = false, className = undefined, elevated = false, label = undefined, anchor = null, children }) {
   // The palette comes from the code workspace (05-theme.js); the sheet lives
   // outside the panel, so it has to carry the same attribute itself.
   const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
@@ -118,7 +118,7 @@ function DwModal({ onClose, busy = false, className = undefined, label = undefin
   }, children)
 
   const sheet = h('div', {
-    className: anchored ? 'dw-modal dw-modal-anchored' : 'dw-modal',
+    className: `${anchored ? 'dw-modal dw-modal-anchored' : 'dw-modal'}${elevated === true ? ' dw-modal-elevated' : ''}`,
     'data-dsh-theme': themeId === '' ? undefined : themeId,
     style: dwFontStyle(fonts),
     onClick: (event) => {

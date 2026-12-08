@@ -74,7 +74,7 @@ function dwAiModelLabel(selection) {
  *
  * @param props `{ store, tr, onClose }`; `store.runAiDiscovery` performs the scan
  */
-function DwAiDialog({ store, tr, onClose, onManual }) {
+function DwAiDialog({ store, tr, onClose, onManual, elevated }) {
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState)
   const [mode, setMode] = useState('models-loading')
   const [groups, setGroups] = useState([])
@@ -270,6 +270,7 @@ function DwAiDialog({ store, tr, onClose, onManual }) {
   return h(DwModal, {
     onClose: close,
     busy: mode === 'running',
+    elevated: elevated === true,
     label: tr('aiTitle'),
   }, [
     h('div', { key: 'title', className: 'dw-modal-title' }, [
@@ -284,7 +285,7 @@ function DwAiDialog({ store, tr, onClose, onManual }) {
 /** The settings row that shows (and changes) the chosen model. */
 function DwAiSettingsRow({ tr, prefs, onOpen }) {
   const label = prefs.aiModel === null ? tr('settingsAiModelNone') : dwAiModelLabel(prefs.aiModel)
-  return h('div', { className: 'dw-settings-row' }, [
+  return h('div', { className: 'dw-settings-item' }, [
     h('div', { key: 'head', className: 'dw-settings-head' }, [
       h('span', { key: 'label', className: 'dw-settings-label' }, tr('settingsAiModel')),
       h('div', { key: 'right', className: 'dw-settings-shortcut-actions' }, [

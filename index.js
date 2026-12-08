@@ -24,6 +24,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DataController, MAX_BODY_BYTES, RouteFailure, toRouteError } from './src/host/rpc.js'
+import { pluginStatus, pluginUpdate } from './src/host/update.js'
 
 export const name = 'dsh-data-window'
 
@@ -164,7 +165,11 @@ export function apply(ctx, config) {
       }
       const payload = await readJsonBody(request)
       const action = payload.action ?? (pathname === ROUTE ? undefined : pathname.slice(ROUTE.length + 1))
-      const value = await controller.handle(action, payload)
+      const value = action === 'pluginStatus'
+        ? await pluginStatus(PLUGIN_VERSION)
+        : action === 'pluginUpdate'
+          ? await pluginUpdate(ctx, PLUGIN_VERSION)
+          : await controller.handle(action, payload)
       writeJson(response, 200, { ok: true, value })
     } catch (error) {
       const failure = toRouteError(error)

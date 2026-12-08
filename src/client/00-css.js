@@ -880,11 +880,61 @@ const DW_CSS = `
 
 /* The plugin's settings page: rows separated by hairlines, controls on the right. */
 .dw-settings { display: flex; flex-direction: column; gap: 0; max-width: 760px; }
-.dw-settings-intro { margin: 0 0 8px; color: var(--dsw-alias-label-secondary, #8b919d); font-size: 12px; line-height: 1.6; }
-.dw-settings-row { display: flex; flex-direction: column; gap: 5px; padding: 14px 0; border-top: 1px solid var(--dsw-alias-border-l1, #2c2f36); }
-.dw-settings-row:first-of-type { border-top: none; }
-.dw-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.dw-settings-label { color: var(--dsw-alias-label-primary, #e6e8ec); font-size: 13px; }
+/* 设置页外框：右上角版本块，下面是两列。 */
+.dw-settings-wrap { display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
+.dw-settings-topbar { display: flex; align-items: center; justify-content: flex-end; min-height: 26px; }
+.dw-settings-version { display: flex; align-items: center; gap: 8px; }
+.dw-settings-version-current {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary, #8b919d);
+  font-variant-numeric: tabular-nums;
+}
+.dw-settings-version-state { font-size: 12px; color: var(--dsw-alias-label-tertiary, #8b93a1); }
+.dw-settings-version-state.new { color: var(--dsw-alias-state-success-primary, #2fa79a); }
+.dw-settings-version-state.failed { color: var(--dsw-alias-state-error-primary, #d9534f); }
+/* 设置页两列（版面参考 dsh-ide-window）：左列分区，右列只画当前分区。 */
+.dw-settings-split { flex-direction: row; align-items: flex-start; gap: 18px; max-width: 760px; }
+.dw-settings-nav { flex: 0 0 148px; display: flex; flex-direction: column; gap: 2px; padding: 2px 0; }
+.dw-settings-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #8b919d);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+/* 选中态用 DSH 左侧导航自己的颜色；浅色主题里 bg-layer-* 都是白色，看不出来。 */
+.dw-settings-nav-item:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, .10)); }
+.dw-settings-nav-item.on {
+  background: var(--dsw-specific-sidebar-nav-item-active, rgba(127, 127, 127, .16));
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+  font-weight: 600;
+}
+.dw-settings-nav-item:focus-visible {
+  outline: 1.5px solid var(--dsw-alias-brand-primary, #4b8bf5);
+  outline-offset: -1.5px;
+}
+.dw-settings-pane { flex: 1 1 auto; min-width: 260px; }
+.dw-settings-pane-body { display: flex; flex-direction: column; gap: 2px; }
+.dw-settings-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l1, #2c2f36);
+}
+.dw-settings-pane-body .dw-settings-item:first-child { border-top: 0; padding-top: 0; }
+.dw-settings-intro { margin: 0 0 4px; color: var(--dsw-alias-label-secondary, #8b919d); font-size: 11.5px; line-height: 1.6; }
+.dw-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dw-settings-label { color: var(--dsw-alias-label-primary, #e6e8ec); font-size: 12.5px; }
 .dw-settings-desc { color: var(--dsw-alias-label-secondary, #8b919d); font-size: 11.5px; line-height: 1.6; }
 .dw-settings-select {
   height: 28px;
@@ -947,8 +997,6 @@ const DW_CSS = `
   letter-spacing: .4px;
 }
 
-.dw-settings-section { display: flex; flex-direction: column; margin-top: 18px; }
-.dw-settings-section-title { padding-bottom: 2px; color: var(--dsw-alias-label-primary, #e6e8ec); font-size: 12px; font-weight: 600; }
 .dw-settings-value { color: var(--dsw-alias-label-secondary, #8b919d); font-size: 12px; }
 .dw-settings-shortcut-actions { display: flex; align-items: center; gap: 6px; }
 .dw-settings-key-live { border-color: var(--dsw-alias-brand-primary, #4b8bf5); color: var(--dsw-alias-brand-primary, #4b8bf5); }
@@ -1023,6 +1071,8 @@ const DW_CSS = `
   font-size: 13px;
   line-height: 1.45;
 }
+/* 从 DSH 设置页里打开的对话框：设置弹层是 z-index 1000，不抬高就会被盖住。 */
+.dw-modal.dw-modal-elevated { z-index: 1100; }
 .dw-modal *, .dw-modal *::before, .dw-modal *::after { box-sizing: border-box; }
 .dw-modal button { font: inherit; color: inherit; }
 .dw-modal-card {

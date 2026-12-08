@@ -175,6 +175,20 @@ window.__ModuleLoader__.load({
     "settingsAiModelNone": "Not chosen",
     "settingsAiChoose": "Choose a model",
     "settingsAiChange": "Change model",
+    "settingsVersionChecking": "Checking…",
+    "settingsVersionLatest": "Up to date",
+    "settingsVersionNew": "New version {version}",
+    "settingsVersionUpdate": "Update version",
+    "settingsVersionUpdating": "Updating…",
+    "settingsVersionUpToDate": "Already on the latest version",
+    "settingsVersionDone": "Updated to {version}; restart DSH to apply",
+    "settingsVersionCheckFailed": "Update check failed",
+    "settingsVersionUpdateFailed": "Update failed",
+    "settingsVersionNoRegistry": "Cannot reach the npm registry",
+    "settingsVersionUnavailable": "This profile has no plugin manager",
+    "settingsVersionRefused": "This install cannot update itself (only npm/Git installs can)",
+    "settingsVersionLinked": "Linked local install; update the source repository instead",
+    "settingsVersionFailed": "unknown error",
     "log.aiStart": "AI analysis started: {model}",
     "log.aiDone": "AI analysis finished: {accepted}/{candidates} candidates verified · {ms}",
     "log.aiFailed": "AI analysis failed: {message}",
@@ -570,6 +584,20 @@ window.__ModuleLoader__.load({
     "settingsAiModelNone": "未选择",
     "settingsAiChoose": "选择模型",
     "settingsAiChange": "更换模型",
+    "settingsVersionChecking": "检查中…",
+    "settingsVersionLatest": "已是最新",
+    "settingsVersionNew": "有新版本 {version}",
+    "settingsVersionUpdate": "更新版本",
+    "settingsVersionUpdating": "更新中…",
+    "settingsVersionUpToDate": "已更新到最新版本",
+    "settingsVersionDone": "已更新到 {version}，重启 DSH 生效",
+    "settingsVersionCheckFailed": "检查更新失败",
+    "settingsVersionUpdateFailed": "更新失败",
+    "settingsVersionNoRegistry": "连不上 npm registry",
+    "settingsVersionUnavailable": "当前 profile 没有插件管理器",
+    "settingsVersionRefused": "当前安装方式不支持自动更新（只有 npm / Git 安装能更新）",
+    "settingsVersionLinked": "当前是本地链接安装，请更新源码仓库",
+    "settingsVersionFailed": "未知错误",
     "log.aiStart": "AI 分析开始：{model}",
     "log.aiDone": "AI 分析完成：验证通过 {accepted}/{candidates} 个候选 · {ms}",
     "log.aiFailed": "AI 分析失败：{message}",
@@ -1682,11 +1710,61 @@ const DW_CSS = `
 
 /* The plugin's settings page: rows separated by hairlines, controls on the right. */
 .dw-settings { display: flex; flex-direction: column; gap: 0; max-width: 760px; }
-.dw-settings-intro { margin: 0 0 8px; color: var(--dsw-alias-label-secondary, #8b919d); font-size: 12px; line-height: 1.6; }
-.dw-settings-row { display: flex; flex-direction: column; gap: 5px; padding: 14px 0; border-top: 1px solid var(--dsw-alias-border-l1, #2c2f36); }
-.dw-settings-row:first-of-type { border-top: none; }
-.dw-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.dw-settings-label { color: var(--dsw-alias-label-primary, #e6e8ec); font-size: 13px; }
+/* 设置页外框：右上角版本块，下面是两列。 */
+.dw-settings-wrap { display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
+.dw-settings-topbar { display: flex; align-items: center; justify-content: flex-end; min-height: 26px; }
+.dw-settings-version { display: flex; align-items: center; gap: 8px; }
+.dw-settings-version-current {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary, #8b919d);
+  font-variant-numeric: tabular-nums;
+}
+.dw-settings-version-state { font-size: 12px; color: var(--dsw-alias-label-tertiary, #8b93a1); }
+.dw-settings-version-state.new { color: var(--dsw-alias-state-success-primary, #2fa79a); }
+.dw-settings-version-state.failed { color: var(--dsw-alias-state-error-primary, #d9534f); }
+/* 设置页两列（版面参考 dsh-ide-window）：左列分区，右列只画当前分区。 */
+.dw-settings-split { flex-direction: row; align-items: flex-start; gap: 18px; max-width: 760px; }
+.dw-settings-nav { flex: 0 0 148px; display: flex; flex-direction: column; gap: 2px; padding: 2px 0; }
+.dw-settings-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #8b919d);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+/* 选中态用 DSH 左侧导航自己的颜色；浅色主题里 bg-layer-* 都是白色，看不出来。 */
+.dw-settings-nav-item:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, .10)); }
+.dw-settings-nav-item.on {
+  background: var(--dsw-specific-sidebar-nav-item-active, rgba(127, 127, 127, .16));
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+  font-weight: 600;
+}
+.dw-settings-nav-item:focus-visible {
+  outline: 1.5px solid var(--dsw-alias-brand-primary, #4b8bf5);
+  outline-offset: -1.5px;
+}
+.dw-settings-pane { flex: 1 1 auto; min-width: 260px; }
+.dw-settings-pane-body { display: flex; flex-direction: column; gap: 2px; }
+.dw-settings-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l1, #2c2f36);
+}
+.dw-settings-pane-body .dw-settings-item:first-child { border-top: 0; padding-top: 0; }
+.dw-settings-intro { margin: 0 0 4px; color: var(--dsw-alias-label-secondary, #8b919d); font-size: 11.5px; line-height: 1.6; }
+.dw-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dw-settings-label { color: var(--dsw-alias-label-primary, #e6e8ec); font-size: 12.5px; }
 .dw-settings-desc { color: var(--dsw-alias-label-secondary, #8b919d); font-size: 11.5px; line-height: 1.6; }
 .dw-settings-select {
   height: 28px;
@@ -1749,8 +1827,6 @@ const DW_CSS = `
   letter-spacing: .4px;
 }
 
-.dw-settings-section { display: flex; flex-direction: column; margin-top: 18px; }
-.dw-settings-section-title { padding-bottom: 2px; color: var(--dsw-alias-label-primary, #e6e8ec); font-size: 12px; font-weight: 600; }
 .dw-settings-value { color: var(--dsw-alias-label-secondary, #8b919d); font-size: 12px; }
 .dw-settings-shortcut-actions { display: flex; align-items: center; gap: 6px; }
 .dw-settings-key-live { border-color: var(--dsw-alias-brand-primary, #4b8bf5); color: var(--dsw-alias-brand-primary, #4b8bf5); }
@@ -1825,6 +1901,8 @@ const DW_CSS = `
   font-size: 13px;
   line-height: 1.45;
 }
+/* 从 DSH 设置页里打开的对话框：设置弹层是 z-index 1000，不抬高就会被盖住。 */
+.dw-modal.dw-modal-elevated { z-index: 1100; }
 .dw-modal *, .dw-modal *::before, .dw-modal *::after { box-sizing: border-box; }
 .dw-modal button { font: inherit; color: inherit; }
 .dw-modal-card {
@@ -3063,7 +3141,7 @@ function dwPortal(node) {
  *   centring — a dialog opened *from* a click belongs where the click happened.
  * @param {string} [props.label] accessible name of the dialog.
  */
-function DwModal({ onClose, busy = false, className = undefined, label = undefined, anchor = null, children }) {
+function DwModal({ onClose, busy = false, className = undefined, elevated = false, label = undefined, anchor = null, children }) {
   // The palette comes from the code workspace (05-theme.js); the sheet lives
   // outside the panel, so it has to carry the same attribute itself.
   const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
@@ -3108,7 +3186,7 @@ function DwModal({ onClose, busy = false, className = undefined, label = undefin
   }, children)
 
   const sheet = h('div', {
-    className: anchored ? 'dw-modal dw-modal-anchored' : 'dw-modal',
+    className: `${anchored ? 'dw-modal dw-modal-anchored' : 'dw-modal'}${elevated === true ? ' dw-modal-elevated' : ''}`,
     'data-dsh-theme': themeId === '' ? undefined : themeId,
     style: dwFontStyle(fonts),
     onClick: (event) => {
@@ -9134,14 +9212,122 @@ function dwWarningText(code, tr) {
  * (next to the other plugins' pages) instead of being buried in 通用设置. The
  * preferences are display defaults, not project data, so they live in the browser:
  * a different machine is expected to have its own window size and habits.
+ *
+ * The page is laid out like `dsh-ide-window`'s: a two-column split, groups in the
+ * left navigation and only the chosen group's rows in the right pane.
  */
 
 /** Rows the settings page renders; a zero limit means "use the Host config". */
 const DW_LIMIT_CHOICES = [0, 50, 100, 200, 500, 1000, 2000]
 
+/**
+ * One plugin-update request against the Host; the page only needs a result object.
+ *
+ * `dwRpc` throws, so fold the failure into `{ ok, error, code }` the way the
+ * settings page renders it: the Host's code is language-neutral and translated
+ * in the page.
+ */
+async function dwPluginUpdate(action) {
+  try {
+    const value = await dwRpc(action)
+    return { ok: true, value: value ?? {} }
+  } catch (error) {
+    return {
+      ok: false,
+      error: String(error?.message ?? error),
+      code: typeof error?.code === 'string' ? error.code : '',
+    }
+  }
+}
+
+/** Translate the Host's update-failure code into a sentence in the current locale. */
+function dwPluginUpdateErrorText(result, tr) {
+  if (result?.code === 'plugin-update-not-managed') return tr('settingsVersionLinked')
+  if (result?.code === 'plugin-update-no-registry') return tr('settingsVersionNoRegistry')
+  if (result?.code === 'plugin-update-unavailable') return tr('settingsVersionUnavailable')
+  if (result?.code === 'plugin-update-refused') return tr('settingsVersionRefused')
+  return String(result?.error ?? '') || tr('settingsVersionFailed')
+}
+
+/**
+ * The top-right version block.
+ *
+ * The running version is always shown; opening the page checks the registry once
+ * and says whether a newer release exists. The button checks again and installs
+ * only when the versions differ; when they already match it says so instead of
+ * reinstalling the same package.
+ */
+function DwVersionBadge({ tr }) {
+  const [status, setStatus] = useState({ loading: true, current: '', latest: '', updateAvailable: false })
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const live = useRef(true)
+
+  useEffect(() => () => { live.current = false }, [])
+
+  const check = useCallback(async () => {
+    const result = await dwPluginUpdate('pluginStatus')
+    if (!live.current) return
+    if (!result.ok) {
+      setError(`${tr('settingsVersionCheckFailed')}: ${dwPluginUpdateErrorText(result, tr)}`)
+      setStatus((previous) => ({ ...previous, loading: false }))
+      return
+    }
+    setError('')
+    setStatus({ loading: false, ...result.value })
+  }, [tr])
+
+  useEffect(() => { void check() }, [check])
+
+  const runUpdate = async () => {
+    setBusy(true)
+    setError('')
+    setNote('')
+    const result = await dwPluginUpdate('pluginUpdate')
+    if (!live.current) return
+    setBusy(false)
+    if (!result.ok) {
+      setError(`${tr('settingsVersionUpdateFailed')}: ${dwPluginUpdateErrorText(result, tr)}`)
+      return
+    }
+    const value = result.value ?? {}
+    if (value.upToDate === true) {
+      setNote(tr('settingsVersionUpToDate'))
+      void check()
+      return
+    }
+    setStatus((previous) => ({ ...previous, current: String(value.to ?? previous.current), updateAvailable: false }))
+    setNote(tr('settingsVersionDone', { version: String(value.to ?? '') }))
+    void check()
+  }
+
+  const label = status.loading
+    ? tr('settingsVersionChecking')
+    : status.updateAvailable === true
+      ? tr('settingsVersionNew', { version: status.latest })
+      : status.latest === ''
+        ? tr('settingsVersionNoRegistry')
+        : tr('settingsVersionLatest')
+  const tone = error !== '' ? ' failed' : note === '' && status.updateAvailable === true ? ' new' : ''
+
+  return h('div', { className: 'dw-settings-version' }, [
+    status.current === '' ? null : h('span', { key: 'current', className: 'dw-settings-version-current' }, `v${status.current}`),
+    h('span', { key: 'state', className: `dw-settings-version-state${tone}` }, error !== '' ? error : note !== '' ? note : label),
+    h('button', {
+      key: 'update',
+      type: 'button',
+      className: 'dw-btn dw-btn-accent',
+      disabled: busy === true,
+      onClick: () => void runUpdate(),
+    }, busy ? tr('settingsVersionUpdating') : tr('settingsVersionUpdate')),
+  ])
+}
+
 function DwSettingsSection({ translate, store }) {
   const tr = typeof translate === 'function' ? translate : (key) => key
   const [prefs, setPrefs] = useState(() => dwReadPrefs())
+  const [pane, setPane] = useState('display')
   const [recording, setRecording] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [recordError, setRecordError] = useState('')
@@ -9198,101 +9384,128 @@ function DwSettingsSection({ translate, store }) {
     setRecordError('')
   }
 
-  const row = (key, label, description, control) => h('div', { key, className: 'dw-settings-row' }, [
+  /** One labelled row: title and control on one line, the hint underneath. */
+  const item = (key, label, description, control, extra) => h('div', { key, className: 'dw-settings-item' }, [
     h('div', { key: 'head', className: 'dw-settings-head' }, [
       h('span', { key: 'label', className: 'dw-settings-label' }, label),
       control,
     ]),
     h('div', { key: 'desc', className: 'dw-settings-desc' }, description),
+    ...(extra ?? []),
   ])
 
-  const section = (key, title, children) => h('div', { key, className: 'dw-settings-section' }, [
-    h('div', { key: 'title', className: 'dw-settings-section-title' }, title),
-    ...children,
-  ])
+  const paneBody = (key, children) => h('div', { key, className: 'dw-settings-pane-body' }, children)
 
-  return h('div', { className: 'dw-settings' }, [
+  const displayBody = paneBody('display', [
     h('p', { key: 'intro', className: 'dw-settings-intro' }, tr('settingsIntro')),
-    section('display', tr('settingsGroupDisplay'), [
-      row(
-        'sidebar',
-        tr('settingsAutoHide'),
-        tr('settingsAutoHideHint'),
-        h('input', {
-          key: 'control',
-          type: 'checkbox',
-          className: 'dw-settings-check',
-          checked: prefs.autoHideSidebar,
-          onChange: (event) => update({ autoHideSidebar: event.target.checked }),
-        }),
-      ),
-      row(
-        'limit',
-        tr('settingsLimit'),
-        tr('settingsLimitHint'),
-        h('select', {
-          key: 'control',
-          className: 'dw-settings-select',
-          value: String(prefs.defaultLimit),
-          onChange: (event) => update({ defaultLimit: Number(event.target.value) }),
-        }, DW_LIMIT_CHOICES.map((value) => h('option', {
-          key: value,
-          value: String(value),
-        }, value === 0 ? tr('settingsLimitAuto') : String(value)))),
-      ),
-      row(
-        'theme',
-        tr('settingsTheme'),
-        tr('settingsThemeHint'),
-        h('span', { key: 'control', className: 'dw-settings-value' }, themeId === '' ? tr('settingsThemeDsh') : themeId),
-      ),
-    ]),
-    section('ai', tr('settingsGroupAi'), [
-      h(DwAiSettingsRow, {
-        key: 'model',
-        tr,
-        prefs,
-        onOpen: () => setAiOpen(true),
+    item(
+      'sidebar',
+      tr('settingsAutoHide'),
+      tr('settingsAutoHideHint'),
+      h('input', {
+        key: 'control',
+        type: 'checkbox',
+        className: 'dw-settings-check',
+        checked: prefs.autoHideSidebar,
+        onChange: (event) => update({ autoHideSidebar: event.target.checked }),
       }),
-    ]),
-    section('shortcuts', tr('settingsShortcuts'), [
-      h('div', { key: 'hint', className: 'dw-settings-desc' }, tr('settingsShortcutsHint')),
-      h('div', { key: 'shortcut', className: 'dw-settings-row' }, [
-        h('div', { key: 'head', className: 'dw-settings-head' }, [
-          h('span', { key: 'label', className: 'dw-settings-label' }, tr('settingsShortcut')),
-          h('div', { key: 'right', className: 'dw-settings-shortcut-actions' }, [
-            h('span', { key: 'keys', className: recording ? 'dw-settings-key dw-settings-key-live' : 'dw-settings-key' },
-              recording ? tr('settingsShortcutRecording') : dwFormatShortcut(binding)),
-            h('button', {
-              key: 'edit',
-              type: 'button',
-              className: 'dw-btn',
-              onClick: () => {
-                setRecording(recording !== true)
-                setRecordError('')
-              },
-            }, recording ? tr('settingsShortcutCancel') : tr('settingsShortcutChange')),
-            h('button', {
-              key: 'reset',
-              type: 'button',
-              className: 'dw-btn',
-              disabled: prefs.shortcutOpen === null,
-              onClick: resetShortcut,
-            }, tr('settingsShortcutReset')),
-          ]),
+    ),
+    item(
+      'limit',
+      tr('settingsLimit'),
+      tr('settingsLimitHint'),
+      h('select', {
+        key: 'control',
+        className: 'dw-settings-select',
+        value: String(prefs.defaultLimit),
+        onChange: (event) => update({ defaultLimit: Number(event.target.value) }),
+      }, DW_LIMIT_CHOICES.map((value) => h('option', {
+        key: value,
+        value: String(value),
+      }, value === 0 ? tr('settingsLimitAuto') : String(value)))),
+    ),
+    item(
+      'theme',
+      tr('settingsTheme'),
+      tr('settingsThemeHint'),
+      h('span', { key: 'control', className: 'dw-settings-value' }, themeId === '' ? tr('settingsThemeDsh') : themeId),
+    ),
+  ])
+
+  const aiBody = paneBody('ai', [
+    h(DwAiSettingsRow, {
+      key: 'model',
+      tr,
+      prefs,
+      onOpen: () => setAiOpen(true),
+    }),
+  ])
+
+  const shortcutsBody = paneBody('shortcuts', [
+    h('p', { key: 'hint', className: 'dw-settings-intro' }, tr('settingsShortcutsHint')),
+    h('div', { key: 'shortcut', className: 'dw-settings-item' }, [
+      h('div', { key: 'head', className: 'dw-settings-head' }, [
+        h('span', { key: 'label', className: 'dw-settings-label' }, tr('settingsShortcut')),
+        h('div', { key: 'right', className: 'dw-settings-shortcut-actions' }, [
+          h('span', { key: 'keys', className: recording ? 'dw-settings-key dw-settings-key-live' : 'dw-settings-key' },
+            recording ? tr('settingsShortcutRecording') : dwFormatShortcut(binding)),
+          h('button', {
+            key: 'edit',
+            type: 'button',
+            className: 'dw-btn',
+            onClick: () => {
+              setRecording(recording !== true)
+              setRecordError('')
+            },
+          }, recording ? tr('settingsShortcutCancel') : tr('settingsShortcutChange')),
+          h('button', {
+            key: 'reset',
+            type: 'button',
+            className: 'dw-btn',
+            disabled: prefs.shortcutOpen === null,
+            onClick: resetShortcut,
+          }, tr('settingsShortcutReset')),
         ]),
-        h('div', { key: 'desc', className: 'dw-settings-desc' },
-          recording ? tr('settingsShortcutRecordingHint') : tr('settingsShortcutHint')),
-        recordError === '' ? null : h('div', { key: 'err', className: 'dw-settings-warn' }, recordError),
       ]),
+      h('div', { key: 'desc', className: 'dw-settings-desc' },
+        recording ? tr('settingsShortcutRecordingHint') : tr('settingsShortcutHint')),
+      recordError === '' ? null : h('div', { key: 'err', className: 'dw-settings-warn' }, recordError),
     ]),
-    section('storage', tr('settingsGroupStorage'), [
-      h('div', { key: 'path', className: 'dw-settings-row' }, [
-        h('div', { key: 'head', className: 'dw-settings-head' }, [
-          h('span', { key: 'label', className: 'dw-settings-label' }, tr('settingsStorage')),
-        ]),
-        h('div', { key: 'desc', className: 'dw-settings-desc' }, tr('settingsStorageHint')),
-        h('code', { key: 'value', className: 'dw-settings-path' }, '~/.dsh/storages/dsh-data-window/workspaces/'),
+  ])
+
+  const storageBody = paneBody('storage', [
+    h('div', { key: 'path', className: 'dw-settings-item' }, [
+      h('div', { key: 'head', className: 'dw-settings-head' }, [
+        h('span', { key: 'label', className: 'dw-settings-label' }, tr('settingsStorage')),
+      ]),
+      h('div', { key: 'desc', className: 'dw-settings-desc' }, tr('settingsStorageHint')),
+      h('code', { key: 'value', className: 'dw-settings-path' }, '~/.dsh/storages/dsh-data-window/workspaces/'),
+    ]),
+  ])
+
+  const panes = [
+    { id: 'display', label: tr('settingsGroupDisplay'), body: displayBody },
+    { id: 'ai', label: tr('settingsGroupAi'), body: aiBody },
+    { id: 'shortcuts', label: tr('settingsShortcuts'), body: shortcutsBody },
+    { id: 'storage', label: tr('settingsGroupStorage'), body: storageBody },
+  ]
+  const activePane = panes.find((entry) => entry.id === pane) ?? panes[0]
+
+  return h(React.Fragment, null, [
+    h('div', { key: 'wrap', className: 'dw-settings-wrap' }, [
+      h('div', { key: 'topbar', className: 'dw-settings-topbar' }, [
+        h(DwVersionBadge, { key: 'version', tr }),
+      ]),
+      h('div', { key: 'settings', className: 'dw-settings dw-settings-split' }, [
+        h('div', { key: 'nav', className: 'dw-settings-nav', role: 'tablist' }, panes.map((entry) => h('button', {
+          key: entry.id,
+          type: 'button',
+          role: 'tab',
+          'aria-selected': entry.id === activePane.id,
+          className: `dw-settings-nav-item${entry.id === activePane.id ? ' on' : ''}`,
+          onClick: () => setPane(entry.id),
+        }, entry.label))),
+        h('div', { key: 'pane', className: 'dw-settings-pane', role: 'tabpanel' }, activePane.body),
       ]),
     ]),
     aiOpen === true
@@ -9300,6 +9513,7 @@ function DwSettingsSection({ translate, store }) {
         key: 'ai-dialog',
         store,
         tr,
+        elevated: true,
         onClose: () => {
           setAiOpen(false)
           setPrefs(dwReadPrefs())
@@ -10087,7 +10301,7 @@ function dwAiModelLabel(selection) {
  *
  * @param props `{ store, tr, onClose }`; `store.runAiDiscovery` performs the scan
  */
-function DwAiDialog({ store, tr, onClose, onManual }) {
+function DwAiDialog({ store, tr, onClose, onManual, elevated }) {
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState)
   const [mode, setMode] = useState('models-loading')
   const [groups, setGroups] = useState([])
@@ -10283,6 +10497,7 @@ function DwAiDialog({ store, tr, onClose, onManual }) {
   return h(DwModal, {
     onClose: close,
     busy: mode === 'running',
+    elevated: elevated === true,
     label: tr('aiTitle'),
   }, [
     h('div', { key: 'title', className: 'dw-modal-title' }, [
@@ -10297,7 +10512,7 @@ function DwAiDialog({ store, tr, onClose, onManual }) {
 /** The settings row that shows (and changes) the chosen model. */
 function DwAiSettingsRow({ tr, prefs, onOpen }) {
   const label = prefs.aiModel === null ? tr('settingsAiModelNone') : dwAiModelLabel(prefs.aiModel)
-  return h('div', { className: 'dw-settings-row' }, [
+  return h('div', { className: 'dw-settings-item' }, [
     h('div', { key: 'head', className: 'dw-settings-head' }, [
       h('span', { key: 'label', className: 'dw-settings-label' }, tr('settingsAiModel')),
       h('div', { key: 'right', className: 'dw-settings-shortcut-actions' }, [

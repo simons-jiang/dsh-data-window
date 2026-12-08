@@ -24,6 +24,7 @@ DSH 数据库窗口插件：资源树 + 每个库一个只读 SQL 工作台。�
 | `src/host/cache.js` | 每个工作区一份发现缓存（文件指纹 + 插件版本），0600，写临时文件再 rename |
 | `src/host/consoles.js` | 每个工作区一份 SQL 控制台快照（只存语句，0600，原子写） |
 | `src/host/ai.js` | AI 兜底：证据收集与脱敏、提示词、候选解析、凭据回读、连接校验、内存缓存 |
+| `src/host/update.js` | 设置页右上角的自更新：读 npm `latest` 与当前版本比较，有新版本才交给 profile 的 `pluginManager.updateBundle`；链接安装、无管理器、安装被拒分别返回自己的错误码 |
 | `src/host/yearning.js` | Yearning 通道，3.x 与 2.x 两套（3.x：`source_id` + WebSocket/msgpack；2.x：`idc` + 数据源名 + `POST /query/results`），版本按数据源列表结构自动识别。Yearning 在树里**是一个环境**（每个手动条目一个），连接 id 用 `y:<entryId>|<sourceId>|<database>` 前缀，`tables/columns/schema/ddl/count/query` 由 rpc 按前缀路由过来；凭据只存在手动条目的 0600 文件里 |
 | `src/host/manual.js` | 手动连接：全机共享一份 0600 条目文件（首次启动合并旧的按工作区文件）+ 环境/实例/库与连接目标表；`kind` 区分 MySQL 直连与 Yearning，Yearning 条目额外带审批目标（环境/数据源/库/审核人/说明/导出） |
 | `src/host/catalog.js` | 本机已解析/已手动添加的连接目录（跨工作区去重，列表不含密码，保存时按 id 取密码） |
