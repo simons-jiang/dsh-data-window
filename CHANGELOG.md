@@ -1,8 +1,46 @@
 # Changelog
 
+> 从 0.2.2 起，每个版本同时提供中文与 English；更早的条目只有 English。
+> From 0.2.2 on, every release is written in Chinese and English; earlier entries are English only.
+
+## [0.2.3] — 2026-12-08
+
+### 中文
+
+#### 文档
+
+- README 与更新日志现在同时提供中文和 English：README 顶部可以直接跳转，更新日志从
+  0.2.2 起每个版本都有中英两段。npm 页面也会带上中文说明。
+
+### English
+
+#### Documentation
+
+- The README and changelog are now written in Chinese and English: the README links
+  to either language at the top, and every entry from 0.2.2 on has both versions.
+  The npm page carries the Chinese text too.
+
 ## [0.2.2] — 2026-12-08
 
-### Added
+### 中文
+
+#### 新增
+
+- 设置页右上角现在显示插件自己的版本：打开页面会读一次 npm 的 `latest`，直接标出
+  「已是最新」或「有新版本 x.y.z」；点「更新版本」会再查一次——版本一致就回答
+  「已更新到最新版本」而不重装，有新版本才交给 profile 的插件管理器安装，并说明装到了
+  哪个版本。链接安装、当前 profile 没有插件管理器、插件管理器拒绝安装这三种失败各有
+  自己的提示。
+
+#### 改进
+
+- 设置页改成和代码工作区一致的两栏布局：左边分区导航（显示、AI 兜底、快捷键、存储），
+  右边只画当前分区的行，发丝线分隔、控件在右；不再是一列从上到下的分区。
+- 从设置页打开的 AI 模型选择弹窗不再被 DSH 的设置弹层盖住，选模型能正常显示。
+
+### English
+
+#### Added
 
 - The settings page now shows the plugin's own version in its top-right corner.
   Opening the page reads npm's `latest` tag once and says so in place — "up to date"
@@ -13,7 +51,7 @@
   that is now on disk. The three refusals (linked install, no plugin manager, an
   install the manager turns down) each get their own sentence in the page's locale.
 
-### Changed
+#### Changed
 
 - The settings page is laid out like the code workspace's settings: a two-column
   split with the groups in a left navigation (display, AI fallback, shortcuts,
