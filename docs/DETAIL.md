@@ -321,6 +321,7 @@ SQL 标签页（库控制台 / 表控制台）右键出菜单：
 | `connectTimeoutMs` | `8000` | 建连超时 |
 | `statementTimeoutMs` | `60000` | 单条语句超时（`max_execution_time`），`0` 关闭 |
 | `connectionLimit` | `4` | 每个目标的连接池大小 |
+| `allowPublicKeyRetrieval` | `true` | 无 TLS 时允许从服务器取 RSA 公钥（MySQL 8 的 `caching_sha2_password` 首连必需），`false` 恢复 mysql2 的拒绝行为 |
 | `defaultLimit` | `200` | 默认行数上限（面板里可改到 2000） |
 | `cache` | `true` | 关闭后每次打开都重新解析 |
 

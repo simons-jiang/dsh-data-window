@@ -3,6 +3,65 @@
 > 从 0.2.2 起，每个版本同时提供中文与 English；更早的条目只有 English。
 > From 0.2.2 on, every release is written in Chinese and English; earlier entries are English only.
 
+## [0.2.5] — 2026-12-14
+
+### 中文
+
+#### 修复
+
+- **MySQL 8 的库节点一直显示「加载失败，点此重试」**：MySQL 8 默认用
+  `caching_sha2_password` 认证，在没有 TLS 的连接上首次登录要先取服务器的 RSA 公钥，
+  而 mysql2 3.26 起默认不再取（报 `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`），于是新装的
+  机器第一次连库必然失败，重启后又因为服务端缓存了认证结果而「碰巧能用」。现在连接池
+  默认允许取这个公钥（新配置项 `allowPublicKeyRetrieval`，可关），库节点、建表语句和
+  查询都能正常加载；真把它关掉时，面板会直接说明原因，而不是只显示一句加载失败。
+
+### English
+
+#### Fixed
+
+- **A database node kept showing "Failed — click to retry" on MySQL 8**: MySQL 8
+  authenticates with `caching_sha2_password` by default, which needs the server's RSA
+  public key on a connection without TLS, and mysql2 3.26 no longer asks for it
+  (`PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`), so the first connection on a fresh install
+  always failed — the node worked again after a restart only because the server had
+  cached the earlier login. The pool now fetches that key by default (new
+  `allowPublicKeyRetrieval` setting, can be turned off), so the database node, the
+  create statement and queries load again; if it is switched off, the panel names the
+  reason instead of just saying the load failed.
+
+## [0.2.4] — 2026-12-14
+
+### 中文
+
+#### 修复
+
+- **升级到 DSH 0.3.0 后数据窗口读取配置失败**，面板上显示
+  `internal.connection.requestRejection is not a function`：0.3.0 移除了连接服务上的
+  `requestRejection()`，而插件仍在路由里调用它，于是每个请求都在准入这一步抛异常。
+  现在旧宿主继续按连接服务判定，0.3.0 起交给宿主自己的准入——路由显式声明
+  `auth: 'required'`，请求进 handler 前已经验证过——所以 0.2.x 和 0.3.x 都能用。
+
+#### 变更
+
+- `engines.dsh` 从 `^0.2.2-rc.3` 放宽为 `>=0.2.2-rc.3`：升级后的 0.3.0 不再被版本范围挡住。
+
+### English
+
+#### Fixed
+
+- **Reading the configuration failed after upgrading to DSH 0.3.0**, showing
+  `internal.connection.requestRejection is not a function` in the panel: 0.3.0 removed
+  `requestRejection()` from the connection service, but the route still called it, so every
+  request threw while fencing. Older hosts still ask the connection service; from 0.3.0 the
+  host's own admission decides (the route now declares `auth: 'required'`, so the request is
+  verified before the handler runs). The window works on both 0.2.x and 0.3.x.
+
+#### Changed
+
+- `engines.dsh` widened from `^0.2.2-rc.3` to `>=0.2.2-rc.3` so an upgraded 0.3.0 is no
+  longer refused by the range.
+
 ## [0.2.3] — 2026-12-08
 
 ### 中文

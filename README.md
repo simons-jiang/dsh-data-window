@@ -137,6 +137,7 @@ node build.mjs             # 从 src/client/*.js 重新生成 client.js
 | `connectTimeoutMs` | `8000` | 连接超时 |
 | `statementTimeoutMs` | `60000` | 单条语句超时；`0` 关闭 |
 | `connectionLimit` | `4` | 每个目标的连接池大小 |
+| `allowPublicKeyRetrieval` | `true` | 没有 TLS 时允许向服务器取 RSA 公钥；MySQL 8 默认认证方式首次登录必须有它 |
 | `defaultLimit` | `200` | 默认行数上限 |
 | `cache` | `true` | `false` 表示每次打开都重读配置 |
 
@@ -342,6 +343,7 @@ Set these under the plugin row's `config` in `cordis.patch.yml`:
 | `connectTimeoutMs` | `8000` | Connect timeout |
 | `statementTimeoutMs` | `60000` | Per-statement timeout; `0` disables |
 | `connectionLimit` | `4` | Pool size per target |
+| `allowPublicKeyRetrieval` | `true` | Let the driver fetch the server's RSA public key when the socket has no TLS; MySQL 8's default auth plugin needs it for the first login |
 | `defaultLimit` | `200` | Default row limit |
 | `cache` | `true` | `false` re-reads the configuration on every open |
 

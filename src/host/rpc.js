@@ -37,6 +37,9 @@ export function resolveConfig(config = {}) {
     connectTimeoutMs: number(config.connectTimeoutMs, 8000, 2000, 60000),
     statementTimeoutMs: number(config.statementTimeoutMs, 60000, 0, 600000),
     connectionLimit: number(config.connectionLimit, 4, 1, 16),
+    // On by default: without it a MySQL 8 account on the default auth plugin cannot
+    // log in over a socket that has no TLS. `false` opts back into the driver's refusal.
+    allowPublicKeyRetrieval: config.allowPublicKeyRetrieval !== false,
     defaultLimit: number(config.defaultLimit, 200, 1, 5000),
     cache: config.cache === false ? false : true,
   }

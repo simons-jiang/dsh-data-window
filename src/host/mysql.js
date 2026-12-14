@@ -486,6 +486,13 @@ export class DataGateway {
       connectTimeout: Math.max(2000, Number(this.config.connectTimeoutMs ?? 8000)),
       connectionLimit: Math.max(1, Number(this.config.connectionLimit ?? 4)),
       charset: 'utf8mb4',
+      // MySQL 8 authenticates as `caching_sha2_password` by default: the first password
+      // exchange on a socket with no TLS needs the server's RSA public key, and mysql2
+      // 3.26 stopped asking for it on its own (PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED), which
+      // fails every connection to an 8.x server that has TLS off. Fetching the key is
+      // what makes that first login possible, so it stays on unless the user turns it
+      // off; a server behind TLS or with a pinned key is unaffected either way.
+      allowPublicKeyRetrieval: this.config.allowPublicKeyRetrieval !== false,
       // A BIGINT is 64 bits wide and a double is not: letting the driver hand one
       // back as a number rounds the last digits away (`…595501` becomes `…595500`),
       // and an id that reads wrong is worse than one that reads as text.

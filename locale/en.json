@@ -85,6 +85,7 @@
   "error.noSuchTable": "The table does not exist in this database",
   "error.badField": "The statement names a column that does not exist",
   "error.accessDenied": "The database refused these credentials",
+  "error.publicKeyRetrieval": "MySQL 8 signs in with caching_sha2_password, which needs the server's RSA public key; this connection has no TLS and fetching the key is switched off. Turn the plugin's allowPublicKeyRetrieval on, or enable TLS on the database.",
   "error.timeout": "The database did not answer in time",
   "error.refused": "The database refused the connection",
   "error.unresolved": "The database host could not be resolved",

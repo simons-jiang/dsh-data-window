@@ -51,6 +51,34 @@ function dshHomeDir() {
   return configured === '' ? join(homedir(), '.dsh') : configured
 }
 
+/**
+ * Whether this request may be served at all.
+ *
+ * Two host generations answer this differently:
+ *
+ * - Up to DSH 0.2.x the connection service verified the peer here, and a live
+ *   Peer answered 401/403 through `requestRejection`;
+ * - From DSH 0.3.0 that method is gone: `webServer` authorises every registered
+ *   route (`auth` defaults to `"required"`) **before** the handler runs, so a
+ *   request that reaches this code already carries an admitted peer.
+ *
+ * Keep the old fence when it exists, and otherwise let the server's own
+ * admission stand — the route below declares `auth: 'required'` explicitly.
+ */
+function accessRefusal(ctx, request) {
+  let connection
+  try {
+    connection = ctx.get('connection')
+  } catch (error) {
+    void error
+    connection = undefined
+  }
+  if (connection === undefined || typeof connection.requestRejection !== 'function') return undefined
+  const rejection = connection.requestRejection(request)
+  if (rejection === undefined) return undefined
+  return rejection === 401 ? 401 : 403
+}
+
 function writeJson(response, status, payload) {
   const body = JSON.stringify(payload)
   response.writeHead(status, {
@@ -147,11 +175,11 @@ export function apply(ctx, config) {
 
   const handler = async (request, response) => {
     try {
-      // Fence the route the way the shipped browser surfaces are fenced: the
-      // connection service decides whether this peer may be served at all.
-      const connection = ctx.get('connection')
-      if (connection !== undefined && connection.requestRejection(request) !== undefined) {
-        writeJson(response, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
+      // Fence the route the way the shipped browser surfaces are fenced. On
+      // 0.3.0+ the server has already admitted the peer by the time we run.
+      const refusal = accessRefusal(ctx, request)
+      if (refusal !== undefined) {
+        writeJson(response, refusal, { ok: false, error: { code: 'unauthenticated', message: 'forbidden' } })
         return
       }
       if (request.method !== 'POST') {
@@ -177,7 +205,12 @@ export function apply(ctx, config) {
     }
   }
 
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE, handler }), 'dsh-data-window: rpc route')
+  // `auth: 'required'` is what DSH 0.3.0 already defaults to; naming it keeps the
+  // admission contract visible now that the plugin no longer fences by hand.
+  ctx.effect(
+    () => ctx.webServer.register({ kind: 'prefix', path: ROUTE, handler, auth: 'required' }),
+    'dsh-data-window: rpc route',
+  )
 
   ctx.effect(() => () => {
     controller.close().catch(() => undefined)

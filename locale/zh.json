@@ -85,6 +85,7 @@
   "error.noSuchTable": "这个库里没有这张表",
   "error.badField": "语句里的字段不存在",
   "error.accessDenied": "数据库拒绝了这组账号密码",
+  "error.publicKeyRetrieval": "MySQL 8 的 caching_sha2_password 认证需要服务器的 RSA 公钥，而这条连接没有启用 TLS、取公钥又被关掉了。把插件的 allowPublicKeyRetrieval 打开，或者给数据库启用 TLS。",
   "error.timeout": "数据库没有在超时时间内响应",
   "error.refused": "数据库拒绝了连接",
   "error.unresolved": "无法解析数据库主机名",

@@ -249,6 +249,7 @@ function dwExplainFailure(translate, error) {
     'ER_NO_SUCH_TABLE': 'error.noSuchTable',
     'ER_BAD_FIELD_ERROR': 'error.badField',
     'ER_ACCESS_DENIED_ERROR': 'error.accessDenied',
+    'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED': 'error.publicKeyRetrieval',
     'ETIMEDOUT': 'error.timeout',
     'ECONNREFUSED': 'error.refused',
     'ENOTFOUND': 'error.unresolved',
