@@ -85,6 +85,11 @@ window.__ModuleLoader__.load({
     "log.copiedName": "Copied the name {name}",
     "log.pickFailed": "Could not open the directory picker: {message}",
     "error.readOnly": "This window only runs queries, so the write was blocked",
+    "error.multipleStatements": "Only one statement can run at a time. This SQL holds several; select the one you want and run again",
+    "error.lockingSelect": "This read-only window does not allow locking reads (FOR UPDATE / LOCK IN SHARE MODE)",
+    "error.sqlTooLarge": "The statement is larger than the 512 KB limit; shorten it and run again",
+    "error.unrecognizedSql": "This does not look like a statement: only read-only statements such as SELECT, SHOW and EXPLAIN are allowed",
+    "error.emptySql": "There is no statement to run",
     "error.hostRestarted": "The Host forgot this connection; retrying once",
     "error.databaseRequired": "Pick a database before running this",
     "error.noSuchTable": "The table does not exist in this database",
@@ -495,6 +500,11 @@ window.__ModuleLoader__.load({
     "log.copiedName": "已复制名称 {name}",
     "log.pickFailed": "打开目录选择器失败：{message}",
     "error.readOnly": "这个窗口只允许查询语句，写操作已被拦截",
+    "error.multipleStatements": "一次只能执行一条语句。这个 SQL 里有多条，请只选中要执行的那一条再运行",
+    "error.lockingSelect": "这个只读窗口不允许加锁读（FOR UPDATE / LOCK IN SHARE MODE）",
+    "error.sqlTooLarge": "SQL 太大了（上限 512KB），精简后再执行",
+    "error.unrecognizedSql": "无法识别这条语句；这里只允许 SELECT、SHOW、EXPLAIN 等只读语句",
+    "error.emptySql": "没有可执行的语句",
     "error.hostRestarted": "Host 已忘记这个连接，正在重试一次",
     "error.databaseRequired": "请先选择一个库再执行",
     "error.noSuchTable": "这个库里没有这张表",
@@ -3449,6 +3459,19 @@ function dwImeComposing(event) {
 function dwExplainFailure(translate, error) {
   const code = String(error?.code ?? '')
   const detail = String(error?.message ?? '')
+  // 只读网关把多种拒绝都归在 read-only-violation 里，message 才是具体原因。
+  // 多条语句、语句太长、锁定读都不是写操作，不能一律说成“写操作已被拦截”。
+  if (code === 'read-only-violation') {
+    const reasonKeys = {
+      'multiple-statements': 'error.multipleStatements',
+      'locking-select': 'error.lockingSelect',
+      'sql-too-large': 'error.sqlTooLarge',
+      'unrecognized-sql': 'error.unrecognizedSql',
+      'empty-sql': 'error.emptySql',
+    }
+    const reasonKey = reasonKeys[detail]
+    if (reasonKey !== undefined) return translate(reasonKey)
+  }
   const known = {
     'read-only-violation': 'error.readOnly',
     'unknown-target': 'error.hostRestarted',

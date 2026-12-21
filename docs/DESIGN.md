@@ -352,7 +352,7 @@ SQL 是用户的工作成果，工作区切换不能把它丢掉。快照放在 
 
 ### 只读被拦时的表达
 
-Host 返回的是机器码（`write-keyword`、`read-only-violation`）。用户被这条硬约束拦住时最需要人话，所以客户端有 `dwExplainFailure`：code → 句子（"这个窗口只允许查询语句，写操作已被拦截"），原始 detail 放括号里。
+Host 返回的是机器码（`write-keyword`、`read-only-violation`）。用户被这条硬约束拦住时最需要人话，所以客户端有 `dwExplainFailure`：code → 句子（"这个窗口只允许查询语句，写操作已被拦截"），原始 detail 放括号里。`read-only-violation` 的 message 还带着具体原因：`multiple-statements`（一次只能执行一条）、`locking-select`、`sql-too-large`、`unrecognized-sql`、`empty-sql` 各有自己的句子，不能把它们都说成"写操作"。
 
 ---
 

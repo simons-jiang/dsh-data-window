@@ -3,6 +3,27 @@
 > 从 0.2.2 起，每个版本同时提供中文与 English；更早的条目只有 English。
 > From 0.2.2 on, every release is written in Chinese and English; earlier entries are English only.
 
+## [0.2.6] — 2026-12-21
+
+### 中文
+
+#### 修复
+
+- **只有 SELECT 的多条 SQL 被提示「写操作已被拦截」**：窗口一次只允许执行一条语句，
+  先前却把 `multiple-statements` 和真正的写操作共用一句文案，让人误以为只读查询被
+  误判。现在多条语句会明确提示一次只能执行一条、请选中要执行的那一条再运行；锁定读
+  （`FOR UPDATE`）、SQL 过长、无法识别的语句和空语句也各有自己的说明。
+
+### English
+
+#### Fixed
+
+- **A SELECT-only editor buffer was reported as a blocked write**: the window runs one
+  statement at a time, but it shared the "write blocked" sentence with multiple
+  statements (`multiple-statements`), making a read-only query look misclassified. Multiple
+  statements now say to select the one statement to run; locking reads (`FOR UPDATE`),
+  oversized SQL, unrecognized statements and empty statements also explain themselves.
+
 ## [0.2.5] — 2026-12-14
 
 ### 中文

@@ -242,6 +242,19 @@ function dwImeComposing(event) {
 function dwExplainFailure(translate, error) {
   const code = String(error?.code ?? '')
   const detail = String(error?.message ?? '')
+  // 只读网关把多种拒绝都归在 read-only-violation 里，message 才是具体原因。
+  // 多条语句、语句太长、锁定读都不是写操作，不能一律说成“写操作已被拦截”。
+  if (code === 'read-only-violation') {
+    const reasonKeys = {
+      'multiple-statements': 'error.multipleStatements',
+      'locking-select': 'error.lockingSelect',
+      'sql-too-large': 'error.sqlTooLarge',
+      'unrecognized-sql': 'error.unrecognizedSql',
+      'empty-sql': 'error.emptySql',
+    }
+    const reasonKey = reasonKeys[detail]
+    if (reasonKey !== undefined) return translate(reasonKey)
+  }
   const known = {
     'read-only-violation': 'error.readOnly',
     'unknown-target': 'error.hostRestarted',
