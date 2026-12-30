@@ -102,7 +102,7 @@ function dwOptimizeModelName(model) {
   return String(model?.name ?? model?.model ?? '')
 }
 
-function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
+function DwSqlOptimizeDialog({ store, tr, sql, database, driver, onClose }) {
   const [phase, setPhase] = useState('running')
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -137,6 +137,7 @@ function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
           model: model.model,
           sql,
           database,
+          driver: driver ?? 'mysql',
           // The explanation should read like the rest of the window.
           locale: String(globalThis.document?.documentElement?.lang ?? globalThis.navigator?.language ?? ''),
         }), 130000)

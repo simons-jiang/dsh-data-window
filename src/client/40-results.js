@@ -68,6 +68,7 @@ function dwColumnTitle(column) {
 }
 
 function dwIsNumericColumn(column) {
+  if (column?.numeric === true) return true
   const raw = column?.type
   if (raw === undefined || raw === null || String(raw).trim() === '') return false
   const code = Number(raw)
@@ -134,7 +135,7 @@ function dwCell(value) {
     if (value === '') return h('span', { style: { opacity: .45 } }, "''")
     return value
   }
-  if (typeof value === 'boolean') return value ? '1' : '0'
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
   if (Array.isArray(value)) return value.map((item) => (item === null ? 'NULL' : String(item))).join(', ')
   return String(value)
 }
@@ -276,7 +277,8 @@ function DwResults({ store, state, tab, tr }) {
   // key in WHERE. `reason` is what the UI shows when no statement can be built.
   const rowUpdate = (rowIndex) => {
     if (result === undefined) return { reason: tr('updateNeedsEdits') }
-    const target = dwSqlTargetTable(tab.lastStatement ?? tab.sql ?? '')
+    const driver = result.driver ?? tab.driver ?? 'mysql'
+    const target = dwSqlTargetTable(tab.lastStatement ?? tab.sql ?? '', driver)
     if (target === undefined) return { reason: tr('updateNeedsSingleTable') }
     const primaryKeys = (result.columns ?? []).filter((column) => dwIsPrimaryKey(column))
     if (primaryKeys.length === 0) return { reason: tr('updateNeedsPrimaryKey') }
@@ -293,7 +295,7 @@ function DwResults({ store, state, tab, tr }) {
       value: source[columnIndexOf(column.name)],
       numeric: dwIsNumericColumn(column),
     }))
-    return { sql: dwSqlUpdate(target, assignments, conditions), table: target.table, reason: '' }
+    return { sql: dwSqlUpdate(target, assignments, conditions, driver), table: target.table, reason: '' }
   }
 
   const copyText = (text, onDone, onFail) => {
@@ -339,7 +341,8 @@ function DwResults({ store, state, tab, tr }) {
     setExportMenu(null)
     if (result === undefined) return
     const columns = result.columns ?? []
-    const target = dwSqlTargetTable(tab.lastStatement ?? tab.sql ?? '')
+    const driver = result.driver ?? tab.driver ?? 'mysql'
+    const target = dwSqlTargetTable(tab.lastStatement ?? tab.sql ?? '', driver)
     const now = new Date()
     const pad = (value) => String(value).padStart(2, '0')
     const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
@@ -356,7 +359,7 @@ function DwResults({ store, state, tab, tr }) {
         setNotice({ title: tr('insertNeedsTitle'), message: tr('insertNeedsTable') })
         return
       }
-      payload = dwInsertText(target, columns, exportRows, exportNumeric)
+      payload = dwInsertText(target, columns, exportRows, exportNumeric, driver)
       name = `${base}.sql`
       mime = 'text/plain'
       extension = '.sql'

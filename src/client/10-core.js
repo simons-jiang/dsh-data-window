@@ -146,6 +146,19 @@ function dwConsoleSubtitle(envLabel, env, instanceLabel) {
   return [name, instanceLabel].filter((part) => typeof part === 'string' && part !== '').join(' · ')
 }
 
+/** 按库 id 从当前资源树里找引擎；旧控制台快照没有 driver 时用它补齐。 */
+function dwDatabaseDriver(state, dbId) {
+  for (const environment of Array.isArray(state?.environments) ? state.environments : []) {
+    for (const instance of Array.isArray(environment?.instances) ? environment.instances : []) {
+      for (const database of Array.isArray(instance?.databases) ? instance.databases : []) {
+        if (database?.id !== dbId) continue
+        return String(database.driver ?? instance.driver ?? environment.driver ?? 'mysql')
+      }
+    }
+  }
+  return ''
+}
+
 /**
  * 手挑的环境色板，按 HSL 三值写，深浅主题下都能读。
  *
@@ -251,6 +264,7 @@ function dwExplainFailure(translate, error) {
       'sql-too-large': 'error.sqlTooLarge',
       'unrecognized-sql': 'error.unrecognizedSql',
       'empty-sql': 'error.emptySql',
+      'explain-analyze': 'error.explainAnalyze',
     }
     const reasonKey = reasonKeys[detail]
     if (reasonKey !== undefined) return translate(reasonKey)
@@ -267,6 +281,12 @@ function dwExplainFailure(translate, error) {
     'ECONNREFUSED': 'error.refused',
     'ENOTFOUND': 'error.unresolved',
     'ER_QUERY_INTERRUPTED': 'error.interrupted',
+    '42P01': 'error.noSuchTable',
+    '42703': 'error.badField',
+    '28P01': 'error.accessDenied',
+    '28000': 'error.accessDenied',
+    '3D000': 'error.noSuchDatabase',
+    '57014': 'error.timeout',
     'manual-connect-failed': 'error.manualConnectFailed',
     'saved-connection-missing': 'error.savedConnectionMissing',
     'duplicate-favorite': 'error.duplicateFavorite',
@@ -427,6 +447,7 @@ function dwReadConsoles(root) {
         dbId: tab.dbId,
         database: String(tab.database ?? ''),
         instanceLabel: String(tab.instanceLabel ?? ''),
+        driver: String(tab.driver ?? ''),
         sql: String(tab.sql ?? ''),
         result: undefined,
         error: '',
@@ -538,6 +559,7 @@ function dwCreateStore(translate) {
         dbId: tab.dbId,
         database: tab.database,
         instanceLabel: tab.instanceLabel,
+        driver: String(tab.driver ?? ''),
         sql: String(tab.sql ?? ''),
       })),
   })
@@ -584,6 +606,7 @@ function dwCreateStore(translate) {
         dbId: tab.dbId,
         database: String(tab.database ?? ''),
         instanceLabel: String(tab.instanceLabel ?? ''),
+        driver: String(tab.driver ?? ''),
         sql: String(tab.sql ?? ''),
         result: undefined,
         error: '',
@@ -1109,6 +1132,7 @@ function dwCreateStore(translate) {
             detail: table.comment !== '' ? table.comment : table.rows > 0 ? dwRowCount(table.rows) : '',
             dbId: node.dbId,
             database: node.database,
+            driver: node.driver ?? '',
             env: node.env,
             envLabel: node.envLabel,
             instanceLabel: node.instanceLabel,
@@ -1132,6 +1156,7 @@ function dwCreateStore(translate) {
           column,
           dbId: node.dbId,
           database: node.database,
+          driver: node.driver ?? '',
           env: node.env,
           envLabel: node.envLabel,
           instanceLabel: node.instanceLabel,
@@ -1185,6 +1210,7 @@ function dwCreateStore(translate) {
               env: environment.env,
               envLabel: environment.label,
               instanceLabel: instance.label,
+              driver: entry.driver ?? instance.driver ?? environment.driver ?? 'mysql',
               configured: entry.discovered !== true,
               remembered: entry.remembered === true,
             }
@@ -1193,7 +1219,12 @@ function dwCreateStore(translate) {
             store.expand(dwNodeKey('env', environment.env), dwNodeKey('inst', instance.id), databaseNode.key)
             await store.ensureChildren(databaseNode)
             const children = state.children.get(databaseNode.key) ?? []
-            const node = children.find((child) => String(child.table ?? '').toLowerCase() === wanted)
+            const node = children.find((child) => {
+              const name = String(child.table ?? '').toLowerCase()
+              if (name === wanted) return true
+              // PostgreSQL 的表名带 schema，编辑器里可能只写了表名。
+              return child.driver === 'postgres' && name.endsWith(`.${wanted}`)
+            })
             if (node === undefined) continue
             store.select(node)
             return node
@@ -1266,6 +1297,7 @@ function dwCreateStore(translate) {
         dbId: node.dbId,
         database: node.database,
         instanceLabel: node.instanceLabel ?? '',
+        driver: String(node.driver ?? '') || dwDatabaseDriver(state, node.dbId) || 'mysql',
         // An empty console, so the placeholder explains what to do; a canned
         // statement would be overwritten by the user's first keystroke anyway.
         sql: '',
@@ -1322,6 +1354,7 @@ function dwCreateStore(translate) {
         dbId: node.dbId,
         database: node.database,
         instanceLabel: node.instanceLabel ?? '',
+        driver: String(node.driver ?? '') || dwDatabaseDriver(state, node.dbId) || 'mysql',
         sql: statement,
         result: undefined,
         error: '',
@@ -1362,6 +1395,7 @@ function dwCreateStore(translate) {
         dbId: input.dbId,
         database: input.database ?? '',
         instanceLabel: input.instanceLabel ?? '',
+        driver: String(input.driver ?? '') || dwDatabaseDriver(state, input.dbId) || 'mysql',
         sql: block,
         result: undefined,
         error: '',
@@ -1488,7 +1522,8 @@ function dwCreateStore(translate) {
       // A trailing LIMIT makes the result a page: the pager re-runs the statement
       // with another OFFSET instead of asking the user to edit the SQL. Only
       // SELECT/WITH statements are paged — `SHOW … LIMIT` has no OFFSET form.
-      const page = /^\s*(select|with)\b/i.test(sql) ? dwSqlPage(sql) : undefined
+      const driver = String(tab.driver ?? '') || dwDatabaseDriver(state, tab.dbId) || 'mysql'
+      const page = /^\s*(select|with)\b/i.test(sql) ? dwSqlPage(sql, driver) : undefined
       // Every executed statement goes to the run log, failures included: the log is
       // the console history, not just a success report.
       pushLog('sql', sql)
@@ -1514,6 +1549,7 @@ function dwCreateStore(translate) {
               result: value,
               error: '',
               lastStatement: sql,
+              driver: value.driver ?? driver,
               // Cell edits belong to the rows on screen; a new result replaces them.
               edits: undefined,
               page: page === undefined ? undefined : { base: page.base, size: page.size, offset: page.offset, hasMore: returned >= page.size },

@@ -90,8 +90,10 @@ window.__ModuleLoader__.load({
     "error.sqlTooLarge": "The statement is larger than the 512 KB limit; shorten it and run again",
     "error.unrecognizedSql": "This does not look like a statement: only read-only statements such as SELECT, SHOW and EXPLAIN are allowed",
     "error.emptySql": "There is no statement to run",
+    "error.explainAnalyze": "PostgreSQL's EXPLAIN ANALYZE actually runs the statement, which this read-only window does not allow",
     "error.hostRestarted": "The Host forgot this connection; retrying once",
     "error.databaseRequired": "Pick a database before running this",
+    "error.noSuchDatabase": "That database does not exist or this account cannot open it",
     "error.noSuchTable": "The table does not exist in this database",
     "error.badField": "The statement names a column that does not exist",
     "error.accessDenied": "The database refused these credentials",
@@ -381,8 +383,10 @@ window.__ModuleLoader__.load({
     "error.yearningTimeout": "Yearning did not answer in time.",
     "manualKind": "Type",
     "manualKindMysql": "MySQL connection",
+    "manualKindPostgres": "PostgreSQL connection",
     "manualKindYearning": "Yearning",
-    "manualKindMysqlHint": "Connect to the database directly.",
+    "manualKindMysqlHint": "Connect to a MySQL database directly.",
+    "manualKindPostgresHint": "Connect to a PostgreSQL database directly.",
     "manualKindYearningHint": "Query the databases your Yearning instance exposes, with your Yearning account.",
     "manualBaseUrl": "Address",
     "manualBaseUrlHint": "The Yearning web address, for example https://yearning.example.com.",
@@ -394,6 +398,8 @@ window.__ModuleLoader__.load({
     "envInfoName": "Name",
     "envInfoType": "Type",
     "envInfoMysql": "MySQL (direct)",
+    "envInfoPostgres": "PostgreSQL (direct)",
+    "envInfoMixed": "Mixed engines",
     "envInfoAddress": "Address",
     "envInfoHost": "Host",
     "envInfoAccount": "Account",
@@ -421,6 +427,8 @@ window.__ModuleLoader__.load({
     "manualOrderDatabase": "Database",
     "manualOrderPick": "Choose…",
     "envTypeMysql": "Direct MySQL environment",
+    "envTypePostgres": "Direct PostgreSQL environment",
+    "envTypeMixed": "Mixed direct environments",
     "envTypeYearning": "Yearning environment",
   }
   const DW_TEXT_ZH = {
@@ -505,8 +513,10 @@ window.__ModuleLoader__.load({
     "error.sqlTooLarge": "SQL 太大了（上限 512KB），精简后再执行",
     "error.unrecognizedSql": "无法识别这条语句；这里只允许 SELECT、SHOW、EXPLAIN 等只读语句",
     "error.emptySql": "没有可执行的语句",
+    "error.explainAnalyze": "PostgreSQL 的 EXPLAIN ANALYZE 会真正执行语句，这个只读窗口不允许用它",
     "error.hostRestarted": "Host 已忘记这个连接，正在重试一次",
     "error.databaseRequired": "请先选择一个库再执行",
+    "error.noSuchDatabase": "这个数据库不存在，或当前账号无权访问",
     "error.noSuchTable": "这个库里没有这张表",
     "error.badField": "语句里的字段不存在",
     "error.accessDenied": "数据库拒绝了这组账号密码",
@@ -796,8 +806,10 @@ window.__ModuleLoader__.load({
     "error.yearningTimeout": "Yearning 超时未返回。",
     "manualKind": "类型",
     "manualKindMysql": "MySQL 直连",
+    "manualKindPostgres": "PostgreSQL 直连",
     "manualKindYearning": "Yearning",
-    "manualKindMysqlHint": "直接连接数据库。",
+    "manualKindMysqlHint": "直接连接 MySQL 数据库。",
+    "manualKindPostgresHint": "直接连接 PostgreSQL 数据库。",
     "manualKindYearningHint": "用你的 Yearning 账号查询它开放给你的库。",
     "manualBaseUrl": "地址",
     "manualBaseUrlHint": "Yearning 的访问地址，例如 https://yearning.example.com。",
@@ -809,6 +821,8 @@ window.__ModuleLoader__.load({
     "envInfoName": "名称",
     "envInfoType": "类型",
     "envInfoMysql": "MySQL 直连",
+    "envInfoPostgres": "PostgreSQL 直连",
+    "envInfoMixed": "多个引擎",
     "envInfoAddress": "地址",
     "envInfoHost": "主机",
     "envInfoAccount": "账号",
@@ -836,6 +850,8 @@ window.__ModuleLoader__.load({
     "manualOrderDatabase": "库",
     "manualOrderPick": "请选择",
     "envTypeMysql": "MySQL 直连环境",
+    "envTypePostgres": "PostgreSQL 直连环境",
+    "envTypeMixed": "多引擎直连环境",
     "envTypeYearning": "Yearning 环境",
   }
 
@@ -2882,6 +2898,7 @@ function dwBridgeDatabases(state) {
           env: environment.env,
           envLabel: environment.label ?? environment.env,
           instanceLabel: instance.label ?? '',
+          driver: database.driver ?? instance.driver ?? environment.driver ?? 'mysql',
           // 资源树是全机共享的，同一个实例下会挂着别的项目的库；只有本项目发现出来的
           // 库才带这个标记，`openSql` 靠它选库。
           inWorkspace: database.inWorkspace === true,
@@ -2977,17 +2994,20 @@ async function dwBridgeHandle(detail, deps) {
       // caller can tell the user another database also has this table.
       const target = scoped[0]
       layout()?.selectPanel?.(DW_PANEL_ID)
-      const sql = `SELECT *\nFROM \`${target.database}\`.\`${table}\`\nLIMIT 100`
+      const tableName = String(target.table ?? table)
+      const driver = String(target.driver ?? 'mysql')
+      const sql = `SELECT *\nFROM ${dwSqlTableReference(target.database, tableName, driver)}\nLIMIT 100`
       store.seedStatement({
         dbId: target.dbId,
         database: target.database,
         env: target.env,
         instanceLabel: target.instanceLabel ?? '',
-        table,
+        table: tableName,
+        driver,
       }, sql)
       await store.runActiveTab(sql)
       const state = store.getState()
-      const tab = state.tabs.find((entry) => entry.id === `sql:${target.dbId}:tbl:${table}`)
+      const tab = state.tabs.find((entry) => entry.id === `sql:${target.dbId}:tbl:${tableName}`)
       if (tab?.error !== undefined && tab.error !== '') {
         dwBridgeRespond(id, action, {
           ok: false,
@@ -3363,6 +3383,19 @@ function dwConsoleSubtitle(envLabel, env, instanceLabel) {
   return [name, instanceLabel].filter((part) => typeof part === 'string' && part !== '').join(' · ')
 }
 
+/** 按库 id 从当前资源树里找引擎；旧控制台快照没有 driver 时用它补齐。 */
+function dwDatabaseDriver(state, dbId) {
+  for (const environment of Array.isArray(state?.environments) ? state.environments : []) {
+    for (const instance of Array.isArray(environment?.instances) ? environment.instances : []) {
+      for (const database of Array.isArray(instance?.databases) ? instance.databases : []) {
+        if (database?.id !== dbId) continue
+        return String(database.driver ?? instance.driver ?? environment.driver ?? 'mysql')
+      }
+    }
+  }
+  return ''
+}
+
 /**
  * 手挑的环境色板，按 HSL 三值写，深浅主题下都能读。
  *
@@ -3468,6 +3501,7 @@ function dwExplainFailure(translate, error) {
       'sql-too-large': 'error.sqlTooLarge',
       'unrecognized-sql': 'error.unrecognizedSql',
       'empty-sql': 'error.emptySql',
+      'explain-analyze': 'error.explainAnalyze',
     }
     const reasonKey = reasonKeys[detail]
     if (reasonKey !== undefined) return translate(reasonKey)
@@ -3484,6 +3518,12 @@ function dwExplainFailure(translate, error) {
     'ECONNREFUSED': 'error.refused',
     'ENOTFOUND': 'error.unresolved',
     'ER_QUERY_INTERRUPTED': 'error.interrupted',
+    '42P01': 'error.noSuchTable',
+    '42703': 'error.badField',
+    '28P01': 'error.accessDenied',
+    '28000': 'error.accessDenied',
+    '3D000': 'error.noSuchDatabase',
+    '57014': 'error.timeout',
     'manual-connect-failed': 'error.manualConnectFailed',
     'saved-connection-missing': 'error.savedConnectionMissing',
     'duplicate-favorite': 'error.duplicateFavorite',
@@ -3644,6 +3684,7 @@ function dwReadConsoles(root) {
         dbId: tab.dbId,
         database: String(tab.database ?? ''),
         instanceLabel: String(tab.instanceLabel ?? ''),
+        driver: String(tab.driver ?? ''),
         sql: String(tab.sql ?? ''),
         result: undefined,
         error: '',
@@ -3755,6 +3796,7 @@ function dwCreateStore(translate) {
         dbId: tab.dbId,
         database: tab.database,
         instanceLabel: tab.instanceLabel,
+        driver: String(tab.driver ?? ''),
         sql: String(tab.sql ?? ''),
       })),
   })
@@ -3801,6 +3843,7 @@ function dwCreateStore(translate) {
         dbId: tab.dbId,
         database: String(tab.database ?? ''),
         instanceLabel: String(tab.instanceLabel ?? ''),
+        driver: String(tab.driver ?? ''),
         sql: String(tab.sql ?? ''),
         result: undefined,
         error: '',
@@ -4326,6 +4369,7 @@ function dwCreateStore(translate) {
             detail: table.comment !== '' ? table.comment : table.rows > 0 ? dwRowCount(table.rows) : '',
             dbId: node.dbId,
             database: node.database,
+            driver: node.driver ?? '',
             env: node.env,
             envLabel: node.envLabel,
             instanceLabel: node.instanceLabel,
@@ -4349,6 +4393,7 @@ function dwCreateStore(translate) {
           column,
           dbId: node.dbId,
           database: node.database,
+          driver: node.driver ?? '',
           env: node.env,
           envLabel: node.envLabel,
           instanceLabel: node.instanceLabel,
@@ -4402,6 +4447,7 @@ function dwCreateStore(translate) {
               env: environment.env,
               envLabel: environment.label,
               instanceLabel: instance.label,
+              driver: entry.driver ?? instance.driver ?? environment.driver ?? 'mysql',
               configured: entry.discovered !== true,
               remembered: entry.remembered === true,
             }
@@ -4410,7 +4456,12 @@ function dwCreateStore(translate) {
             store.expand(dwNodeKey('env', environment.env), dwNodeKey('inst', instance.id), databaseNode.key)
             await store.ensureChildren(databaseNode)
             const children = state.children.get(databaseNode.key) ?? []
-            const node = children.find((child) => String(child.table ?? '').toLowerCase() === wanted)
+            const node = children.find((child) => {
+              const name = String(child.table ?? '').toLowerCase()
+              if (name === wanted) return true
+              // PostgreSQL 的表名带 schema，编辑器里可能只写了表名。
+              return child.driver === 'postgres' && name.endsWith(`.${wanted}`)
+            })
             if (node === undefined) continue
             store.select(node)
             return node
@@ -4483,6 +4534,7 @@ function dwCreateStore(translate) {
         dbId: node.dbId,
         database: node.database,
         instanceLabel: node.instanceLabel ?? '',
+        driver: String(node.driver ?? '') || dwDatabaseDriver(state, node.dbId) || 'mysql',
         // An empty console, so the placeholder explains what to do; a canned
         // statement would be overwritten by the user's first keystroke anyway.
         sql: '',
@@ -4539,6 +4591,7 @@ function dwCreateStore(translate) {
         dbId: node.dbId,
         database: node.database,
         instanceLabel: node.instanceLabel ?? '',
+        driver: String(node.driver ?? '') || dwDatabaseDriver(state, node.dbId) || 'mysql',
         sql: statement,
         result: undefined,
         error: '',
@@ -4579,6 +4632,7 @@ function dwCreateStore(translate) {
         dbId: input.dbId,
         database: input.database ?? '',
         instanceLabel: input.instanceLabel ?? '',
+        driver: String(input.driver ?? '') || dwDatabaseDriver(state, input.dbId) || 'mysql',
         sql: block,
         result: undefined,
         error: '',
@@ -4705,7 +4759,8 @@ function dwCreateStore(translate) {
       // A trailing LIMIT makes the result a page: the pager re-runs the statement
       // with another OFFSET instead of asking the user to edit the SQL. Only
       // SELECT/WITH statements are paged — `SHOW … LIMIT` has no OFFSET form.
-      const page = /^\s*(select|with)\b/i.test(sql) ? dwSqlPage(sql) : undefined
+      const driver = String(tab.driver ?? '') || dwDatabaseDriver(state, tab.dbId) || 'mysql'
+      const page = /^\s*(select|with)\b/i.test(sql) ? dwSqlPage(sql, driver) : undefined
       // Every executed statement goes to the run log, failures included: the log is
       // the console history, not just a success report.
       pushLog('sql', sql)
@@ -4731,6 +4786,7 @@ function dwCreateStore(translate) {
               result: value,
               error: '',
               lastStatement: sql,
+              driver: value.driver ?? driver,
               // Cell edits belong to the rows on screen; a new result replaces them.
               edits: undefined,
               page: page === undefined ? undefined : { base: page.base, size: page.size, offset: page.offset, hasMore: returned >= page.size },
@@ -4913,6 +4969,7 @@ function dwBuildTree(state, tr, mode = 'databases') {
           // 用户起的名字，所以两个都带上：键用来查目标，名字用来显示。
           envLabel: environment.label,
           instanceLabel: instance.label,
+          driver: database.driver ?? instance.driver ?? environment.driver ?? 'mysql',
           configured: database.discovered !== true,
           remembered: database.remembered === true,
         }
@@ -4934,6 +4991,7 @@ function dwBuildTree(state, tr, mode = 'databases') {
           ].join('  ·  '),
           id: instance.id,
           env: environment.env,
+          driver: instance.driver ?? environment.driver ?? 'mysql',
           user: instance.user,
           databases: instance.databases,
           aliases: instance.aliases ?? [],
@@ -4951,9 +5009,10 @@ function dwBuildTree(state, tr, mode = 'databases') {
         // The icon distinguishes the channel; the tooltip says it in words.
         title: environment.yearning === true
           ? `${tr('envTypeYearning')} · ${environment.label}`
-          : `${tr('envTypeMysql')} · ${environment.label}`,
+          : `${tr(environment.driver === 'postgres' ? 'envTypePostgres' : environment.driver === 'mixed' ? 'envTypeMixed' : 'envTypeMysql')} · ${environment.label}`,
         detail: `${environment.instances.length} ${tr('envInstances', { s: dwPluralSuffix(environment.instances.length) })} · ${environment.databaseCount} ${tr('envDatabases', { s: dwPluralSuffix(environment.databaseCount) })}`,
         env: environment.env,
+        driver: environment.driver ?? 'mysql',
         instanceCount: environment.instances.length,
         databaseCount: environment.databaseCount,
         manual: environment.manual === true,
@@ -5101,7 +5160,7 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
   const openTableData = (row) => {
     const node = row.node
     if (node.kind !== 'table' && node.kind !== 'view') return
-    const statement = `SELECT *\nFROM \`${node.database}\`.\`${node.table}\`\nLIMIT 100`
+    const statement = `SELECT *\nFROM ${dwSqlTableReference(node.database, node.table, node.driver ?? 'mysql')}\nLIMIT 100`
     store.seedStatement(node, statement)
     // Run only the statement just appended: the tab may already hold earlier
     // statements, and sending the whole buffer would be a multi-statement error.
@@ -5240,12 +5299,17 @@ const DW_SQL_FUNCTIONS = new Set(`count sum avg min max coalesce ifnull nullif i
 /** Literals that are keywords in effect. */
 const DW_SQL_LITERALS = new Set(['null', 'true', 'false'])
 
-const DW_SQL_OPERATORS = ['<=>', '<=', '>=', '<>', '!=', '||', '&&', ':=', '=', '<', '>', '+', '-', '*', '/', '%', '!', '&', '|', '^', '~']
+const DW_SQL_OPERATORS = [
+  '!~~*', '!~~', '~~*', '~~', '->>', '#>>', '<=>', '!~*', '@?', '@@',
+  '::', ':=', '->', '#>', '@>', '<@', '?|', '?&', '||', '&&', '<=', '>=', '<>', '!=', '<<', '>>', '!~', '~*',
+  '=', '<', '>', '+', '-', '*', '/', '%', '!', '&', '|', '^', '~',
+]
 const DW_SQL_PUNCT = new Set(['(', ')', ',', '.', ';', '[', ']'])
 
 /** Split SQL into tokens; whitespace is kept so highlighting reproduces it. */
-function dwSqlLex(text) {
+function dwSqlLex(text, driver = 'mysql') {
   const source = String(text ?? '')
+  const postgres = /^postgres/i.test(String(driver ?? ''))
   const tokens = []
   let index = 0
   while (index < source.length) {
@@ -5262,7 +5326,7 @@ function dwSqlLex(text) {
       tokens.push({ type: 'comment', value: source.slice(start, index), start, end: index })
       continue
     }
-    if (char === '#') {
+    if (char === '#' && !postgres) {
       index += 1
       while (index < source.length && source[index] !== '\n') index += 1
       tokens.push({ type: 'comment', value: source.slice(start, index), start, end: index })
@@ -5275,10 +5339,41 @@ function dwSqlLex(text) {
       tokens.push({ type: 'comment', value: source.slice(start, index), start, end: index })
       continue
     }
+    if (postgres && char === '$') {
+      const tag = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(source.slice(index))
+      if (tag !== null) {
+        const marker = tag[0]
+        index += marker.length
+        const closing = source.indexOf(marker, index)
+        index = closing < 0 ? source.length : closing + marker.length
+        tokens.push({ type: 'string', value: source.slice(start, index), start, end: index })
+        continue
+      }
+    }
+    if (postgres && (char === 'e' || char === 'E') && source[index + 1] === "'") {
+      index += 2
+      while (index < source.length) {
+        if (source[index] === '\\') {
+          index += 2
+          continue
+        }
+        if (source[index] === "'") {
+          if (source[index + 1] === "'") {
+            index += 2
+            continue
+          }
+          index += 1
+          break
+        }
+        index += 1
+      }
+      tokens.push({ type: 'string', value: source.slice(start, index), start, end: index })
+      continue
+    }
     if (char === "'" || char === '"' || char === '`') {
       index += 1
       while (index < source.length) {
-        if (source[index] === '\\') {
+        if (!postgres && source[index] === '\\') {
           index += 2
           continue
         }
@@ -5294,7 +5389,8 @@ function dwSqlLex(text) {
       }
       const value = source.slice(start, index)
       const closed = value.length > 1 && value[value.length - 1] === char
-      tokens.push({ type: closed ? (char === '`' ? 'identifier' : 'string') : 'string', value, start, end: index })
+      const identifier = char === '`' || (char === '"' && postgres)
+      tokens.push({ type: closed ? (identifier ? 'identifier' : 'string') : 'string', value, start, end: index })
       continue
     }
     if (/[0-9]/.test(char)) {
@@ -5309,6 +5405,12 @@ function dwSqlLex(text) {
         while (index < source.length && /[0-9]/.test(source[index])) index += 1
       }
       tokens.push({ type: 'number', value: source.slice(start, index), start, end: index })
+      continue
+    }
+    const operator = DW_SQL_OPERATORS.find((candidate) => source.startsWith(candidate, index))
+    if (operator !== undefined && (postgres || (char !== '@' && char !== '?'))) {
+      index += operator.length
+      tokens.push({ type: 'operator', value: operator, start, end: index })
       continue
     }
     if (char === '@' || char === '?') {
@@ -5333,12 +5435,6 @@ function dwSqlLex(text) {
       tokens.push({ type, value, start, end: index })
       continue
     }
-    const operator = DW_SQL_OPERATORS.find((candidate) => source.startsWith(candidate, index))
-    if (operator !== undefined) {
-      index += operator.length
-      tokens.push({ type: 'operator', value: operator, start, end: index })
-      continue
-    }
     index += 1
     tokens.push({ type: DW_SQL_PUNCT.has(char) ? 'punct' : 'identifier', value: char, start, end: index })
   }
@@ -5355,9 +5451,9 @@ function dwSqlLex(text) {
  * @returns `{ base, size, offset }`: the SQL without its LIMIT, the page capacity,
  *   and the offset the statement asked for (`LIMIT 100`, `LIMIT 20, 100`, `LIMIT 100 OFFSET 20`)
  */
-function dwSqlPage(text) {
+function dwSqlPage(text, driver = 'mysql') {
   const source = String(text ?? '')
-  const tokens = dwSqlLex(source).filter((token) => token.type !== 'space' && token.type !== 'comment')
+  const tokens = dwSqlLex(source, driver).filter((token) => token.type !== 'space' && token.type !== 'comment')
   let end = tokens.length
   while (end > 0 && tokens[end - 1].value === ';') end -= 1
   let depth = 0
@@ -5399,9 +5495,9 @@ function dwSqlPage(text) {
  * ambiguous, and inventing one would produce an INSERT that writes to the wrong
  * place. The caller surfaces that refusal to the user instead.
  */
-function dwSqlTargetTable(text) {
+function dwSqlTargetTable(text, driver = 'mysql') {
   const source = String(text ?? '')
-  const tokens = dwSqlLex(source).filter((token) => token.type !== 'space' && token.type !== 'comment')
+  const tokens = dwSqlLex(source, driver).filter((token) => token.type !== 'space' && token.type !== 'comment')
   let end = tokens.length
   while (end > 0 && tokens[end - 1].value === ';') end -= 1
   if (end === 0 || tokens[0].value.toLowerCase() !== 'select') return undefined
@@ -5445,7 +5541,7 @@ function dwSqlTargetTable(text) {
     if (token === undefined) return undefined
     if (token.type !== 'identifier' && token.type !== 'string') return undefined
     index += 1
-    return token.value.replace(/^`|`$/g, '')
+    return dwSqlUnquote(token.value)
   }
   const first = readName()
   if (first === undefined) return undefined
@@ -5469,6 +5565,30 @@ function dwSqlTargetTable(text) {
   return { database, table }
 }
 
+/** 引用一个标识符：PostgreSQL 用双引号，MySQL 用反引号。 */
+function dwSqlQuoteName(value, driver = 'mysql') {
+  const quote = /^postgres/i.test(String(driver ?? '')) ? '"' : '`'
+  return `${quote}${String(value).replaceAll(quote, quote + quote)}${quote}`
+}
+
+/**
+ * 构造表引用。
+ *
+ * MySQL 的库在连接之外，所以引用要带库名前缀；PostgreSQL 的表名本身就是
+ * `schema.table`，库由连接决定，不能再加一段。
+ */
+function dwSqlTableReference(database, table, driver = 'mysql') {
+  if (/^postgres/i.test(String(driver ?? ''))) {
+    return String(table ?? '')
+      .split('.')
+      .filter((part) => part !== '')
+      .map((part) => dwSqlQuoteName(part, 'postgres'))
+      .join('.')
+  }
+  const prefix = database === undefined || database === null || database === '' ? '' : `${dwSqlQuoteName(database, 'mysql')}.`
+  return `${prefix}${dwSqlQuoteName(table, 'mysql')}`
+}
+
 /** One SQL literal: numbers stay bare, everything else is quoted with '' doubling. */
 function dwSqlLiteral(value, numeric) {
   if (value === null || value === undefined) return 'NULL'
@@ -5478,9 +5598,13 @@ function dwSqlLiteral(value, numeric) {
 }
 
 /** Build the UPDATE a result row editor copies; it is never executed here. */
-function dwSqlUpdate(target, assignments, conditions) {
-  const quote = (name) => `\`${String(name).replace(/`/g, '``')}\``
-  const from = target.database === '' ? quote(target.table) : `${quote(target.database)}.${quote(target.table)}`
+function dwSqlUpdate(target, assignments, conditions, driver = 'mysql') {
+  const quote = (name) => dwSqlQuoteName(name, driver)
+  // 这里 target.database 来自 SQL 解析结果：MySQL 是库名，PostgreSQL 是 schema 名，
+  // 两者都应当出现在表引用里；与资源树里 PostgreSQL 的「库」不是同一概念。
+  const from = target.database === undefined || target.database === null || target.database === ''
+    ? quote(target.table)
+    : `${quote(target.database)}.${quote(target.table)}`
   const set = assignments.map((entry) => `${quote(entry.column)} = ${dwSqlLiteral(entry.value, entry.numeric)}`).join(', ')
   const where = conditions.map((entry) => `${quote(entry.column)} = ${dwSqlLiteral(entry.value, entry.numeric)}`).join(' AND ')
   // No LIMIT: the WHERE is the row's primary key, so it is already unique, and
@@ -5488,8 +5612,9 @@ function dwSqlUpdate(target, assignments, conditions) {
   return `UPDATE ${from}\nSET ${set}\nWHERE ${where};`
 }
 
-/** MySQL's PRI_KEY_FLAG marks the columns of the primary key. */
+/** 主键标记：MySQL 来自 PRI_KEY_FLAG，PostgreSQL 由网关直接给出 primaryKey。 */
 function dwIsPrimaryKey(column) {
+  if (column?.primaryKey === true) return true
   return (Number(column?.flags ?? 0) & 2) === 2
 }
 
@@ -5520,7 +5645,7 @@ function dwSqlTableName(value) {
   let lastDot = -1
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index]
-    if (char === '`') quoted = !quoted
+    if (char === '`' || char === '"') quoted = !quoted
     else if (char === '.' && !quoted) lastDot = index
   }
   return dwSqlUnquote(text.slice(lastDot + 1).trim())
@@ -5535,7 +5660,7 @@ function dwSqlTableName(value) {
 function dwSqlTableRefs(text) {
   const refs = []
   const seen = new Set()
-  const pattern = /\b(from|join)\s+((?:`[^`]+`|[A-Za-z0-9_$]+)(?:\.(?:`[^`]+`|[A-Za-z0-9_$]+))?)(?:\s+(?:as\s+)?(`[^`]+`|[A-Za-z_][A-Za-z0-9_$]*))?/gi
+  const pattern = /\b(from|join)\s+((?:`[^`]+`|"[^"]+"|[A-Za-z0-9_$]+)(?:\.(?:`[^`]+`|"[^"]+"|[A-Za-z0-9_$]+))?)(?:\s+(?:as\s+)?(`[^`]+`|"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?/gi
   let match
   while ((match = pattern.exec(String(text ?? ''))) !== null) {
     const table = dwSqlTableName(match[2])
@@ -5553,14 +5678,14 @@ function dwSqlTableRefs(text) {
 /** The word being typed and the context around it. */
 function dwSqlCompletionPrefix(source, caret) {
   let start = caret
-  while (start > 0 && /[A-Za-z0-9_$`]/.test(source[start - 1])) start -= 1
-  const prefix = source.slice(start, caret).replace(/`/g, '')
+  while (start > 0 && /[A-Za-z0-9_$`"]/.test(source[start - 1])) start -= 1
+  const prefix = source.slice(start, caret).replace(/[`"]/g, '')
   let qualifier = ''
   let before = source.slice(0, start).replace(/\s+$/, '')
   if (before.endsWith('.')) {
-    const match = /([A-Za-z0-9_$`]+)\.$/.exec(before)
+    const match = /([A-Za-z0-9_$`"]+)\.$/.exec(before)
     qualifier = match === null ? '' : dwSqlUnquote(match[1])
-    before = before.slice(0, -1 - qualifier.length).replace(/\s+$/, '')
+    before = (match === null ? before.slice(0, -1) : before.slice(0, before.length - match[0].length)).replace(/\s+$/, '')
   }
   const previous = /([A-Za-z_][A-Za-z0-9_$]*)$/.exec(before)
   return {
@@ -5588,7 +5713,7 @@ function dwSqlSuggestionKind(context) {
  * `schema` is the Host's map of the current database (`{ tables: [{ name,
  * columns: [{ name, type }] }] }`); without it the list degrades to keywords.
  */
-function dwSqlCompletion(text, caret, schema, tr) {
+function dwSqlCompletion(text, caret, schema, tr, driver = 'mysql') {
   // 文案只有三个，缺 translator 时用英文兜底，保证函数单独被调用也不会露出 key。
   const fallback = {
     completeColumnCount: (values) => `${values?.count ?? 0} columns`,
@@ -5615,7 +5740,15 @@ function dwSqlCompletion(text, caret, schema, tr) {
     items.push({ label, kind: type, detail })
   }
 
-  const tableWith = (name) => tables.find((table) => table.name.toLowerCase() === name.toLowerCase())
+  const tableWith = (name) => {
+    const wanted = name.toLowerCase()
+    const exact = tables.find((table) => table.name.toLowerCase() === wanted)
+    if (exact !== undefined) return exact
+    if (/^postgres/i.test(String(driver ?? ''))) {
+      return tables.find((table) => String(table.name ?? '').toLowerCase().endsWith(`.${wanted}`))
+    }
+    return undefined
+  }
 
   if (context.qualifier !== '') {
     const ref = refs.find((entry) => entry.alias.toLowerCase() === context.qualifier.toLowerCase())
@@ -5696,8 +5829,8 @@ function dwSqlIndent(level) {
  * line, joins and boolean operators indented one level. Keyword case and inline
  * spacing are preserved; only line breaks and indentation move.
  */
-function dwFormatSql(text) {
-  const tokens = dwSqlSignificant(dwSqlLex(text))
+function dwFormatSql(text, driver = 'mysql') {
+  const tokens = dwSqlSignificant(dwSqlLex(text, driver))
   if (tokens.length === 0) return ''
 
   const lines = []
@@ -5930,6 +6063,7 @@ function dwFindDatabaseTarget(environments, database, env) {
             env: environment.env,
             envLabel: String(environment.label ?? environment.env ?? ''),
             instanceLabel: instance.label ?? '',
+            driver: entry.driver ?? instance.driver ?? environment.driver ?? 'mysql',
             configured: entry.discovered !== true,
           },
         }
@@ -6415,8 +6549,8 @@ function DwDragHandle({ value, onChange, min, max, invert, title, onStart, onCom
  * whitespace tokens stay raw strings because the surrounding element keeps `pre`
  * whitespace.
  */
-function dwSqlHighlight(text, keyPrefix = 'sql') {
-  return dwSqlLex(text).map((token, index) => (token.type === 'space'
+function dwSqlHighlight(text, keyPrefix = 'sql', driver = 'mysql') {
+  return dwSqlLex(text, driver).map((token, index) => (token.type === 'space'
     ? token.value
     : h('span', {
       key: `${keyPrefix}-${index}`,
@@ -6503,11 +6637,11 @@ function dwTokenAtPoint(area, pre, x, y) {
 function dwTableReferenceAt(text, token) {
   if (token === null || token === undefined) return null
   const word = String(token.text ?? '').trim()
-  if (word === '' || /^`?[\w$]+`?$/.test(word) !== true) return null
+  if (word === '' || /^[`"]?[\w$]+[`"]?$/.test(word) !== true) return null
   if (/^(?:null|true|false)$/i.test(word)) return null
   const before = String(text ?? '').slice(0, Math.max(0, Number(token.start) || 0))
-  const qualifier = /`?([\w$]+)`?\s*\.\s*$/.exec(before)
-  return { table: word.replace(/`/g, ''), database: qualifier === null ? '' : qualifier[1] }
+  const qualifier = /[`"]?([\w$]+)[`"]?\s*\.\s*$/.exec(before)
+  return { table: word.replace(/[`"]/g, ''), database: qualifier === null ? '' : qualifier[1] }
 }
 
 /** The SQL editor: highlighted text, completion and one-keystroke formatting. */
@@ -6519,6 +6653,7 @@ const DW_UNDO_LIMIT = 200
 
 function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onOpenTable, resolveTable }) {
   const value = tab.sql ?? ''
+  const driver = String(tab.driver ?? '') || dwDatabaseDriver(state, tab.dbId) || 'mysql'
   const lines = useMemo(() => value.split('\n').length, [value])
   const favoriteList = Array.isArray(favorites) ? favorites : []
   const gutterRef = useRef(null)
@@ -6582,7 +6717,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
   const refreshCompletion = (text, caret) => {
     const area = areaRef.current
     if (area === null) return
-    const result = dwSqlCompletion(text, caret, schema, tr)
+    const result = dwSqlCompletion(text, caret, schema, tr, driver)
     const afterDot = /[A-Za-z0-9_$`]\.$/.test(text.slice(0, caret))
     if (result.items.length === 0 || (result.prefix === '' && !afterDot)) {
       setCompletion(null)
@@ -6848,7 +6983,11 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
       store.pushLog('warn', tr('log.noStatement'))
       return
     }
-    setOptimize({ sql: text, database: tab.database })
+    setOptimize({
+      sql: text,
+      database: tab.database,
+      driver: String(tab.driver ?? '') || dwDatabaseDriver(store.getState(), tab.dbId) || 'mysql',
+    })
   }
 
   // Collect the selection when there is one, the whole console otherwise: that is
@@ -6884,7 +7023,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
   ])
 
   const format = () => {
-    const formatted = dwFormatSql(value)
+    const formatted = dwFormatSql(value, driver)
     if (formatted === value) return
     remember('program')
     store.setTabSql(tab.id, formatted)
@@ -6954,7 +7093,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
       }, gutter.join('')),
       h('div', { key: 'wrap', className: 'dw-code-wrap' }, [
         h('pre', { key: 'hl', className: 'dw-code-highlight', ref: highlightRef, 'aria-hidden': true },
-          dwSqlHighlight(value, 'hl')),
+          dwSqlHighlight(value, 'hl', driver)),
         h('textarea', {
           key: 'area',
           ref: areaRef,
@@ -7144,6 +7283,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
       tr,
       sql: optimize.sql,
       database: optimize.database,
+      driver: optimize.driver,
       onClose: () => setOptimize(null),
     }),
     favoriteDraft === null ? null : h(DwFavoriteDialog, {
@@ -7171,7 +7311,7 @@ function DwDdlDialog({ node, tr, store, anchor, onClose }) {
   // of spans.
   const highlightedDdl = useMemo(() => {
     if (ddl === '') return ''
-    return ddl.length > DW_DDL_HIGHLIGHT_MAX ? ddl : dwSqlHighlight(ddl, 'ddl')
+    return ddl.length > DW_DDL_HIGHLIGHT_MAX ? ddl : dwSqlHighlight(ddl, 'ddl', node.driver ?? 'mysql')
   }, [ddl])
 
   useEffect(() => {
@@ -7369,6 +7509,7 @@ function dwColumnTitle(column) {
 }
 
 function dwIsNumericColumn(column) {
+  if (column?.numeric === true) return true
   const raw = column?.type
   if (raw === undefined || raw === null || String(raw).trim() === '') return false
   const code = Number(raw)
@@ -7435,7 +7576,7 @@ function dwCell(value) {
     if (value === '') return h('span', { style: { opacity: .45 } }, "''")
     return value
   }
-  if (typeof value === 'boolean') return value ? '1' : '0'
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
   if (Array.isArray(value)) return value.map((item) => (item === null ? 'NULL' : String(item))).join(', ')
   return String(value)
 }
@@ -7577,7 +7718,8 @@ function DwResults({ store, state, tab, tr }) {
   // key in WHERE. `reason` is what the UI shows when no statement can be built.
   const rowUpdate = (rowIndex) => {
     if (result === undefined) return { reason: tr('updateNeedsEdits') }
-    const target = dwSqlTargetTable(tab.lastStatement ?? tab.sql ?? '')
+    const driver = result.driver ?? tab.driver ?? 'mysql'
+    const target = dwSqlTargetTable(tab.lastStatement ?? tab.sql ?? '', driver)
     if (target === undefined) return { reason: tr('updateNeedsSingleTable') }
     const primaryKeys = (result.columns ?? []).filter((column) => dwIsPrimaryKey(column))
     if (primaryKeys.length === 0) return { reason: tr('updateNeedsPrimaryKey') }
@@ -7594,7 +7736,7 @@ function DwResults({ store, state, tab, tr }) {
       value: source[columnIndexOf(column.name)],
       numeric: dwIsNumericColumn(column),
     }))
-    return { sql: dwSqlUpdate(target, assignments, conditions), table: target.table, reason: '' }
+    return { sql: dwSqlUpdate(target, assignments, conditions, driver), table: target.table, reason: '' }
   }
 
   const copyText = (text, onDone, onFail) => {
@@ -7640,7 +7782,8 @@ function DwResults({ store, state, tab, tr }) {
     setExportMenu(null)
     if (result === undefined) return
     const columns = result.columns ?? []
-    const target = dwSqlTargetTable(tab.lastStatement ?? tab.sql ?? '')
+    const driver = result.driver ?? tab.driver ?? 'mysql'
+    const target = dwSqlTargetTable(tab.lastStatement ?? tab.sql ?? '', driver)
     const now = new Date()
     const pad = (value) => String(value).padStart(2, '0')
     const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
@@ -7657,7 +7800,7 @@ function DwResults({ store, state, tab, tr }) {
         setNotice({ title: tr('insertNeedsTitle'), message: tr('insertNeedsTable') })
         return
       }
-      payload = dwInsertText(target, columns, exportRows, exportNumeric)
+      payload = dwInsertText(target, columns, exportRows, exportNumeric, driver)
       name = `${base}.sql`
       mime = 'text/plain'
       extension = '.sql'
@@ -8034,9 +8177,11 @@ function dwExportLiteral(value, numeric) {
 }
 
 /** INSERT statements for the displayed rows; the caller must know the table. */
-function dwInsertText(target, columns, rows, numeric) {
-  const quote = (name) => `\`${String(name).replace(/`/g, '``')}\``
-  const from = target.database === '' ? quote(target.table) : `${quote(target.database)}.${quote(target.table)}`
+function dwInsertText(target, columns, rows, numeric, driver = 'mysql') {
+  const quote = (name) => dwSqlQuoteName(name, driver)
+  const from = target.database === undefined || target.database === null || target.database === ''
+    ? quote(target.table)
+    : `${quote(target.database)}.${quote(target.table)}`
   const names = columns.map((column) => quote(column.name)).join(', ')
   return `${rows.map((row) => `INSERT INTO ${from} (${names}) VALUES (${columns.map((column, index) => dwExportLiteral(row[index], numeric[index])).join(', ')});`).join('\n')}\n`
 }
@@ -8426,12 +8571,26 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     const wanted = String(reference.table ?? '').toLowerCase()
     if (wanted === '') return null
     const databaseName = String(reference.database ?? '')
+    const driver = String(tab?.driver ?? '') || dwDatabaseDriver(store.getState(), tab?.dbId) || 'mysql'
+    const postgres = driver === 'postgres'
+    const schema = state.schemas?.get(tab?.dbId)
+    const tables = Array.isArray(schema?.tables) ? schema.tables : []
+    const findInSchema = (name) => {
+      if (postgres) return tables.find((table) => String(table?.name ?? '').toLowerCase() === name)
+        ?? tables.find((table) => String(table?.name ?? '').toLowerCase().endsWith(`.${name}`))
+      return tables.find((table) => String(table?.name ?? '').toLowerCase() === name)
+    }
     if (databaseName === '' || databaseName === tab?.database) {
-      const schema = state.schemas?.get(tab?.dbId)
-      const tables = Array.isArray(schema?.tables) ? schema.tables : []
-      const found = tables.find((table) => String(table?.name ?? '').toLowerCase() === wanted)
+      const found = findInSchema(wanted)
       if (found === undefined) return null
       return { table: found.name, database: tab?.database ?? databaseName }
+    }
+    // PostgreSQL 里 `.` 前面是 schema 而不是库；直接在当前库的补全表里找完整名称。
+    if (postgres) {
+      const full = `${databaseName.toLowerCase()}.${wanted}`
+      const found = tables.find((table) => String(table?.name ?? '').toLowerCase() === full)
+      if (found === undefined) return null
+      return { table: full, database: tab?.database ?? '' }
     }
     const environment = (state.environments ?? []).find((entry) => entry.env === tab?.env)
     for (const instance of environment?.instances ?? []) {
@@ -9121,7 +9280,7 @@ function dwMenuItems(node, store, tr, close, openSchemaDialog, openRenameEnv, op
   } else if (node.kind === 'table' || node.kind === 'view') {
     add('ddl', tr('menuDdl'), 'F4', () => openDdlDialog(node))
     add('data', tr('menuOpenData'), '', () => {
-      const statement = `SELECT *\nFROM \`${node.database}\`.\`${node.table}\`\nLIMIT 100`
+      const statement = `SELECT *\nFROM ${dwSqlTableReference(node.database, node.table, node.driver ?? 'mysql')}\nLIMIT 100`
       store.seedStatement(node, statement)
       void store.runActiveTab(statement)
     })
@@ -9731,9 +9890,13 @@ function DwSchemaDialog({ store, tr, instance, onClose }) {
  * tree row that never opens.
  */
 
-/** Empty form state; the port defaults to MySQL's. */
 /** Empty form state; the port defaults to MySQL's, the type to a direct connection. */
 const DW_MANUAL_FORM = { kind: 'mysql', label: '', host: '127.0.0.1', port: '3306', user: '', password: '', database: '', baseUrl: 'https://', username: '', loginType: 'ldap', orderText: '', orderAssigned: '', orderExport: 'no', orderIdc: '', orderSourceId: '', orderSource: '', orderDataBase: '' }
+
+/** 每种直连引擎的默认端口。 */
+function dwManualDefaultPort(kind) {
+  return kind === 'postgres' ? '5432' : '3306'
+}
 
 /**
  * The "add a connection" modal.
@@ -9774,6 +9937,17 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
       || key === 'baseUrl' || key === 'username' || key === 'loginType') setSourceId('')
   }
 
+  /** 切换直连引擎：端口还停留在另一引擎的默认值时一起改掉。 */
+  const changeKind = (event) => {
+    const next = event.target.value
+    setForm((current) => {
+      const otherDefault = dwManualDefaultPort(current.kind)
+      const port = next !== 'yearning' && current.port === otherDefault ? dwManualDefaultPort(next) : current.port
+      return { ...current, kind: next, port }
+    })
+    setSourceId('')
+  }
+
   const chooseSource = (event) => {
     const id = event.target.value
     const entry = connections.find((item) => item.id === id)
@@ -9788,6 +9962,7 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
     setForm({
       ...form,
       label: form.label.trim() === '' ? importedLabel : form.label,
+      kind: entry.driver === 'postgres' ? 'postgres' : 'mysql',
       host: entry.host,
       port: String(entry.port),
       user: entry.user,
@@ -9878,7 +10053,7 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
           },
         }
         : {
-          kind: 'mysql',
+          kind: form.kind === 'postgres' ? 'postgres' : 'mysql',
           label: form.label,
           host: form.host,
           port: Number(form.port),
@@ -9959,12 +10134,13 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
             key: 's',
             className: 'dw-form-input',
             value: form.kind,
-            onChange: update('kind'),
+            onChange: changeKind,
           }, [
             h('option', { key: 'mysql', value: 'mysql' }, tr('manualKindMysql')),
+            h('option', { key: 'postgres', value: 'postgres' }, tr('manualKindPostgres')),
             h('option', { key: 'yearning', value: 'yearning' }, tr('manualKindYearning')),
           ]),
-          h('span', { key: 'h', className: 'dw-form-hint' }, form.kind === 'yearning' ? tr('manualKindYearningHint') : tr('manualKindMysqlHint')),
+          h('span', { key: 'h', className: 'dw-form-hint' }, form.kind === 'yearning' ? tr('manualKindYearningHint') : form.kind === 'postgres' ? tr('manualKindPostgresHint') : tr('manualKindMysqlHint')),
         ]),
         field('label', tr('manualLabel'), { placeholder: tr('manualLabelPlaceholder') }, tr('manualLabelHint')),
         form.kind === 'yearning'
@@ -10074,8 +10250,8 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
           ])
           : h('div', { key: 'mysql', className: 'dw-form' }, [
             h('div', { key: 'addr', className: 'dw-form-split' }, [
-              field('host', tr('manualHost'), { placeholder: 'mysql.internal' }),
-              field('port', tr('manualPort'), { inputMode: 'numeric', placeholder: '3306' }),
+              field('host', tr('manualHost'), { placeholder: form.kind === 'postgres' ? 'postgres.internal' : 'mysql.internal' }),
+              field('port', tr('manualPort'), { inputMode: 'numeric', placeholder: form.kind === 'postgres' ? '5432' : '3306' }),
             ]),
             field('user', tr('manualUser'), {}),
             field('password', tr('manualPassword'), { type: 'password' }),
@@ -10661,7 +10837,7 @@ function dwOptimizeModelName(model) {
   return String(model?.name ?? model?.model ?? '')
 }
 
-function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
+function DwSqlOptimizeDialog({ store, tr, sql, database, driver, onClose }) {
   const [phase, setPhase] = useState('running')
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -10696,6 +10872,7 @@ function DwSqlOptimizeDialog({ store, tr, sql, database, onClose }) {
           model: model.model,
           sql,
           database,
+          driver: driver ?? 'mysql',
           // The explanation should read like the rest of the window.
           locale: String(globalThis.document?.documentElement?.lang ?? globalThis.navigator?.language ?? ''),
         }), 130000)
@@ -10806,9 +10983,10 @@ function DwEnvInfoDialog({ tr, env, onClose }) {
     ? env.baseUrl
     : [env.instanceHost, env.instancePort === undefined ? undefined : String(env.instancePort)].filter((part) => part !== undefined && part !== '').join(':')
   const account = yearly ? env.account : env.instanceUser
+  const directType = env?.driver === 'postgres' ? 'envInfoPostgres' : env?.driver === 'mixed' ? 'envInfoMixed' : 'envInfoMysql'
   const rows = [
     dwEnvInfoRow('name', tr('envInfoName'), env?.label),
-    dwEnvInfoRow('type', tr('envInfoType'), yearly ? `Yearning · ${env.yearlyVersion ?? 'v3'}` : tr('envInfoMysql')),
+    dwEnvInfoRow('type', tr('envInfoType'), yearly ? `Yearning · ${env.yearlyVersion ?? 'v3'}` : tr(directType)),
     dwEnvInfoRow('addr', yearly ? tr('envInfoAddress') : tr('envInfoHost'), address),
     dwEnvInfoRow('account', tr('envInfoAccount'), account),
     yearly

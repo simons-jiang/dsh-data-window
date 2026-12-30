@@ -283,12 +283,26 @@ function DwPanel({ store, translate, useSessions, useWorkspaces, pickDirectory }
     const wanted = String(reference.table ?? '').toLowerCase()
     if (wanted === '') return null
     const databaseName = String(reference.database ?? '')
+    const driver = String(tab?.driver ?? '') || dwDatabaseDriver(store.getState(), tab?.dbId) || 'mysql'
+    const postgres = driver === 'postgres'
+    const schema = state.schemas?.get(tab?.dbId)
+    const tables = Array.isArray(schema?.tables) ? schema.tables : []
+    const findInSchema = (name) => {
+      if (postgres) return tables.find((table) => String(table?.name ?? '').toLowerCase() === name)
+        ?? tables.find((table) => String(table?.name ?? '').toLowerCase().endsWith(`.${name}`))
+      return tables.find((table) => String(table?.name ?? '').toLowerCase() === name)
+    }
     if (databaseName === '' || databaseName === tab?.database) {
-      const schema = state.schemas?.get(tab?.dbId)
-      const tables = Array.isArray(schema?.tables) ? schema.tables : []
-      const found = tables.find((table) => String(table?.name ?? '').toLowerCase() === wanted)
+      const found = findInSchema(wanted)
       if (found === undefined) return null
       return { table: found.name, database: tab?.database ?? databaseName }
+    }
+    // PostgreSQL 里 `.` 前面是 schema 而不是库；直接在当前库的补全表里找完整名称。
+    if (postgres) {
+      const full = `${databaseName.toLowerCase()}.${wanted}`
+      const found = tables.find((table) => String(table?.name ?? '').toLowerCase() === full)
+      if (found === undefined) return null
+      return { table: full, database: tab?.database ?? '' }
     }
     const environment = (state.environments ?? []).find((entry) => entry.env === tab?.env)
     for (const instance of environment?.instances ?? []) {
@@ -978,7 +992,7 @@ function dwMenuItems(node, store, tr, close, openSchemaDialog, openRenameEnv, op
   } else if (node.kind === 'table' || node.kind === 'view') {
     add('ddl', tr('menuDdl'), 'F4', () => openDdlDialog(node))
     add('data', tr('menuOpenData'), '', () => {
-      const statement = `SELECT *\nFROM \`${node.database}\`.\`${node.table}\`\nLIMIT 100`
+      const statement = `SELECT *\nFROM ${dwSqlTableReference(node.database, node.table, node.driver ?? 'mysql')}\nLIMIT 100`
       store.seedStatement(node, statement)
       void store.runActiveTab(statement)
     })

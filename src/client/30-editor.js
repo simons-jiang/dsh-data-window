@@ -230,8 +230,8 @@ function DwDragHandle({ value, onChange, min, max, invert, title, onStart, onCom
  * whitespace tokens stay raw strings because the surrounding element keeps `pre`
  * whitespace.
  */
-function dwSqlHighlight(text, keyPrefix = 'sql') {
-  return dwSqlLex(text).map((token, index) => (token.type === 'space'
+function dwSqlHighlight(text, keyPrefix = 'sql', driver = 'mysql') {
+  return dwSqlLex(text, driver).map((token, index) => (token.type === 'space'
     ? token.value
     : h('span', {
       key: `${keyPrefix}-${index}`,
@@ -318,11 +318,11 @@ function dwTokenAtPoint(area, pre, x, y) {
 function dwTableReferenceAt(text, token) {
   if (token === null || token === undefined) return null
   const word = String(token.text ?? '').trim()
-  if (word === '' || /^`?[\w$]+`?$/.test(word) !== true) return null
+  if (word === '' || /^[`"]?[\w$]+[`"]?$/.test(word) !== true) return null
   if (/^(?:null|true|false)$/i.test(word)) return null
   const before = String(text ?? '').slice(0, Math.max(0, Number(token.start) || 0))
-  const qualifier = /`?([\w$]+)`?\s*\.\s*$/.exec(before)
-  return { table: word.replace(/`/g, ''), database: qualifier === null ? '' : qualifier[1] }
+  const qualifier = /[`"]?([\w$]+)[`"]?\s*\.\s*$/.exec(before)
+  return { table: word.replace(/[`"]/g, ''), database: qualifier === null ? '' : qualifier[1] }
 }
 
 /** The SQL editor: highlighted text, completion and one-keystroke formatting. */
@@ -334,6 +334,7 @@ const DW_UNDO_LIMIT = 200
 
 function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onOpenTable, resolveTable }) {
   const value = tab.sql ?? ''
+  const driver = String(tab.driver ?? '') || dwDatabaseDriver(state, tab.dbId) || 'mysql'
   const lines = useMemo(() => value.split('\n').length, [value])
   const favoriteList = Array.isArray(favorites) ? favorites : []
   const gutterRef = useRef(null)
@@ -397,7 +398,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
   const refreshCompletion = (text, caret) => {
     const area = areaRef.current
     if (area === null) return
-    const result = dwSqlCompletion(text, caret, schema, tr)
+    const result = dwSqlCompletion(text, caret, schema, tr, driver)
     const afterDot = /[A-Za-z0-9_$`]\.$/.test(text.slice(0, caret))
     if (result.items.length === 0 || (result.prefix === '' && !afterDot)) {
       setCompletion(null)
@@ -663,7 +664,11 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
       store.pushLog('warn', tr('log.noStatement'))
       return
     }
-    setOptimize({ sql: text, database: tab.database })
+    setOptimize({
+      sql: text,
+      database: tab.database,
+      driver: String(tab.driver ?? '') || dwDatabaseDriver(store.getState(), tab.dbId) || 'mysql',
+    })
   }
 
   // Collect the selection when there is one, the whole console otherwise: that is
@@ -699,7 +704,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
   ])
 
   const format = () => {
-    const formatted = dwFormatSql(value)
+    const formatted = dwFormatSql(value, driver)
     if (formatted === value) return
     remember('program')
     store.setTabSql(tab.id, formatted)
@@ -769,7 +774,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
       }, gutter.join('')),
       h('div', { key: 'wrap', className: 'dw-code-wrap' }, [
         h('pre', { key: 'hl', className: 'dw-code-highlight', ref: highlightRef, 'aria-hidden': true },
-          dwSqlHighlight(value, 'hl')),
+          dwSqlHighlight(value, 'hl', driver)),
         h('textarea', {
           key: 'area',
           ref: areaRef,
@@ -959,6 +964,7 @@ function DwEditor({ store, state, tab, tr, onRun, height, schema, favorites, onO
       tr,
       sql: optimize.sql,
       database: optimize.database,
+      driver: optimize.driver,
       onClose: () => setOptimize(null),
     }),
     favoriteDraft === null ? null : h(DwFavoriteDialog, {
@@ -986,7 +992,7 @@ function DwDdlDialog({ node, tr, store, anchor, onClose }) {
   // of spans.
   const highlightedDdl = useMemo(() => {
     if (ddl === '') return ''
-    return ddl.length > DW_DDL_HIGHLIGHT_MAX ? ddl : dwSqlHighlight(ddl, 'ddl')
+    return ddl.length > DW_DDL_HIGHLIGHT_MAX ? ddl : dwSqlHighlight(ddl, 'ddl', node.driver ?? 'mysql')
   }, [ddl])
 
   useEffect(() => {

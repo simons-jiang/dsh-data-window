@@ -13,11 +13,12 @@ import { DiscoveryCache, fingerprint } from './cache.js'
 import { ConsoleStore } from './consoles.js'
 import { discoverProject } from './discovery.js'
 import { FavoriteStore } from './favorites.js'
-import { ManualStore, manualEnvironments, normalizeManualEntry } from './manual.js'
+import { ManualStore, manualEnvironments, manualInstanceId, normalizeManualEntry } from './manual.js'
 import { stableId } from './discovery.js'
 import { RememberedStore } from './remembered.js'
 import { buildSharedTree } from './shared.js'
 import { DataGateway, ReadOnlyViolation, assertReadOnly, buildCountStatement, quoteIdentifier, stripTrailingLimit } from './mysql.js'
+import { normalizeDriver } from './sql.js'
 import { YearningClient, YearningError } from './yearning.js'
 
 /** Payload ceiling for one request. */
@@ -105,9 +106,14 @@ export class DataController {
           if (schema !== '' && name !== schema) continue
           try {
             if (await this.gateway.hasTable(database.id, name, table)) {
+              const qualified = typeof this.gateway.resolveTableName === 'function'
+                ? await this.gateway.resolveTableName(database.id, table).catch(() => table)
+                : table
               candidates.push({
                 dbId: database.id,
                 database: name,
+                table: qualified ?? table,
+                driver: normalizeDriver(database.driver ?? instance.driver ?? 'mysql'),
                 env: environment.env,
                 envLabel: environment.label ?? environment.env,
                 instanceLabel: instance.label ?? '',
@@ -151,7 +157,8 @@ export class DataController {
         envOrder: this.config.envOrder,
       })
       const { targets, ...rest } = discovery
-      this.gateway.setTargets(targets)
+      // 共享树合并后会一次性 setTargets；这里先替换会瞬时关闭其它工作区与手动
+      // 连接的连接池（PostgreSQL 这类需要重新握手的库会平白断掉正在用的连接）。
       const fingerprintPaths = []
       for (const environment of rest.environments) {
         for (const file of environment.variableFiles ?? []) fingerprintPaths.push(file)
@@ -433,6 +440,7 @@ export class DataController {
         user: entry.user,
         password: entry.password,
         database: entry.database === '' ? undefined : entry.database,
+        driver: normalizeDriver(entry.kind),
         manual: true,
       }]]))
       await this.gateway.ping(probeId)
@@ -474,11 +482,11 @@ export class DataController {
     }
     const mapping = new Map()
     for (const entry of affected) {
-      const next = renamed.find((candidate) => candidate.host === entry.host && candidate.port === entry.port && candidate.user === entry.user)
+      const next = renamed.find((candidate) => candidate.kind === entry.kind && candidate.host === entry.host && candidate.port === entry.port && candidate.user === entry.user)
       if (next === undefined) continue
       mapping.set(
-        `i:${stableId('manual', `manual:${stableId('manual-env', from)}`, entry.host, String(entry.port), entry.user)}`,
-        `i:${stableId('manual', `manual:${stableId('manual-env', to)}`, entry.host, String(entry.port), entry.user)}`,
+        manualInstanceId(`manual:${stableId('manual-env', from)}`, entry.host, entry.port, entry.user, entry.kind),
+        manualInstanceId(`manual:${stableId('manual-env', to)}`, entry.host, entry.port, entry.user, next.kind),
       )
     }
     this.manual.save(root, [...untouched, ...renamed])

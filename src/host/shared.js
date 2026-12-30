@@ -32,6 +32,7 @@ function databaseEntry(database, instance) {
     name: String(database?.name ?? ''),
     user: String(database?.user ?? instance?.user ?? ''),
     alias: String(database?.alias ?? ''),
+    driver: String(database?.driver ?? instance?.driver ?? 'mysql'),
     configured: database?.configured !== false,
     ...(database?.remembered === true ? { remembered: true } : {}),
     ...(database?.manual === true ? { manual: true } : {}),
@@ -61,11 +62,20 @@ export function buildSharedTree(options) {
     return entry
   }
 
+  // 一个环境里的实例可能来自不同引擎（比如同一环境既有 MySQL 又有 PostgreSQL），
+  // 因此保留 `mixed`，界面按实例自己的引擎显示。
+  const rememberDriver = (entry, driver) => {
+    const value = String(driver ?? 'mysql')
+    if (entry.driver === undefined) entry.driver = value
+    else if (entry.driver !== value) entry.driver = 'mixed'
+  }
+
   const mergePayload = (payload, targetMap, isCurrent) => {
     for (const environment of Array.isArray(payload?.environments) ? payload.environments : []) {
       const entry = envOf(environment?.env, environment?.label)
       if (entry === undefined) continue
       entry.rule = true
+      if (typeof environment?.driver === 'string' && environment.driver !== '') rememberDriver(entry, environment.driver)
       for (const instance of Array.isArray(environment?.instances) ? environment.instances : []) {
         if (instance === null || typeof instance !== 'object' || typeof instance?.id !== 'string') continue
         let current = entry.instances.find((candidate) => candidate.id === instance.id)
@@ -74,6 +84,7 @@ export function buildSharedTree(options) {
             id: instance.id,
             host: String(instance.host ?? ''),
             port: Number(instance.port ?? 3306),
+            driver: String(instance.driver ?? 'mysql'),
             label: String(instance.label ?? `${instance.host}:${instance.port}`),
             aliases: Array.isArray(instance.aliases) ? [...instance.aliases] : [],
             user: String(instance.user ?? ''),
@@ -85,6 +96,7 @@ export function buildSharedTree(options) {
           entry.instances.push(current)
         } else if (isCurrent === true) {
           current.inWorkspace = true
+          if (typeof instance.driver === 'string' && instance.driver !== '') current.driver = instance.driver
         }
         for (const database of Array.isArray(instance.databases) ? instance.databases : []) {
           const name = String(database?.name ?? '')
@@ -121,6 +133,7 @@ export function buildSharedTree(options) {
     if (entry === undefined) continue
     entry.manual = true
     entry.label = environment.label
+    if (typeof environment.driver === 'string' && environment.driver !== '') rememberDriver(entry, environment.driver)
     for (const instance of environment.instances) {
       if (entry.instances.some((candidate) => candidate.id === instance.id)) continue
       entry.instances.push({ ...instance, databases: [...instance.databases], inWorkspace: false })
@@ -140,6 +153,7 @@ export function buildSharedTree(options) {
         name: database,
         user: instance.user,
         alias: database,
+        driver: instance.driver ?? 'mysql',
         configured: true,
         remembered: true,
       })

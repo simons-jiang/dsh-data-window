@@ -60,6 +60,7 @@ function dwFindDatabaseTarget(environments, database, env) {
             env: environment.env,
             envLabel: String(environment.label ?? environment.env ?? ''),
             instanceLabel: instance.label ?? '',
+            driver: entry.driver ?? instance.driver ?? environment.driver ?? 'mysql',
             configured: entry.discovered !== true,
           },
         }

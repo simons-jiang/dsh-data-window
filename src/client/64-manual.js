@@ -9,9 +9,13 @@
  * tree row that never opens.
  */
 
-/** Empty form state; the port defaults to MySQL's. */
 /** Empty form state; the port defaults to MySQL's, the type to a direct connection. */
 const DW_MANUAL_FORM = { kind: 'mysql', label: '', host: '127.0.0.1', port: '3306', user: '', password: '', database: '', baseUrl: 'https://', username: '', loginType: 'ldap', orderText: '', orderAssigned: '', orderExport: 'no', orderIdc: '', orderSourceId: '', orderSource: '', orderDataBase: '' }
+
+/** 每种直连引擎的默认端口。 */
+function dwManualDefaultPort(kind) {
+  return kind === 'postgres' ? '5432' : '3306'
+}
 
 /**
  * The "add a connection" modal.
@@ -52,6 +56,17 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
       || key === 'baseUrl' || key === 'username' || key === 'loginType') setSourceId('')
   }
 
+  /** 切换直连引擎：端口还停留在另一引擎的默认值时一起改掉。 */
+  const changeKind = (event) => {
+    const next = event.target.value
+    setForm((current) => {
+      const otherDefault = dwManualDefaultPort(current.kind)
+      const port = next !== 'yearning' && current.port === otherDefault ? dwManualDefaultPort(next) : current.port
+      return { ...current, kind: next, port }
+    })
+    setSourceId('')
+  }
+
   const chooseSource = (event) => {
     const id = event.target.value
     const entry = connections.find((item) => item.id === id)
@@ -66,6 +81,7 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
     setForm({
       ...form,
       label: form.label.trim() === '' ? importedLabel : form.label,
+      kind: entry.driver === 'postgres' ? 'postgres' : 'mysql',
       host: entry.host,
       port: String(entry.port),
       user: entry.user,
@@ -156,7 +172,7 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
           },
         }
         : {
-          kind: 'mysql',
+          kind: form.kind === 'postgres' ? 'postgres' : 'mysql',
           label: form.label,
           host: form.host,
           port: Number(form.port),
@@ -237,12 +253,13 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
             key: 's',
             className: 'dw-form-input',
             value: form.kind,
-            onChange: update('kind'),
+            onChange: changeKind,
           }, [
             h('option', { key: 'mysql', value: 'mysql' }, tr('manualKindMysql')),
+            h('option', { key: 'postgres', value: 'postgres' }, tr('manualKindPostgres')),
             h('option', { key: 'yearning', value: 'yearning' }, tr('manualKindYearning')),
           ]),
-          h('span', { key: 'h', className: 'dw-form-hint' }, form.kind === 'yearning' ? tr('manualKindYearningHint') : tr('manualKindMysqlHint')),
+          h('span', { key: 'h', className: 'dw-form-hint' }, form.kind === 'yearning' ? tr('manualKindYearningHint') : form.kind === 'postgres' ? tr('manualKindPostgresHint') : tr('manualKindMysqlHint')),
         ]),
         field('label', tr('manualLabel'), { placeholder: tr('manualLabelPlaceholder') }, tr('manualLabelHint')),
         form.kind === 'yearning'
@@ -352,8 +369,8 @@ function DwManualDialog({ store, tr, onClose, onSaved }) {
           ])
           : h('div', { key: 'mysql', className: 'dw-form' }, [
             h('div', { key: 'addr', className: 'dw-form-split' }, [
-              field('host', tr('manualHost'), { placeholder: 'mysql.internal' }),
-              field('port', tr('manualPort'), { inputMode: 'numeric', placeholder: '3306' }),
+              field('host', tr('manualHost'), { placeholder: form.kind === 'postgres' ? 'postgres.internal' : 'mysql.internal' }),
+              field('port', tr('manualPort'), { inputMode: 'numeric', placeholder: form.kind === 'postgres' ? '5432' : '3306' }),
             ]),
             field('user', tr('manualUser'), {}),
             field('password', tr('manualPassword'), { type: 'password' }),

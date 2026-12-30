@@ -51,6 +51,7 @@ function dwBuildTree(state, tr, mode = 'databases') {
           // 用户起的名字，所以两个都带上：键用来查目标，名字用来显示。
           envLabel: environment.label,
           instanceLabel: instance.label,
+          driver: database.driver ?? instance.driver ?? environment.driver ?? 'mysql',
           configured: database.discovered !== true,
           remembered: database.remembered === true,
         }
@@ -72,6 +73,7 @@ function dwBuildTree(state, tr, mode = 'databases') {
           ].join('  ·  '),
           id: instance.id,
           env: environment.env,
+          driver: instance.driver ?? environment.driver ?? 'mysql',
           user: instance.user,
           databases: instance.databases,
           aliases: instance.aliases ?? [],
@@ -89,9 +91,10 @@ function dwBuildTree(state, tr, mode = 'databases') {
         // The icon distinguishes the channel; the tooltip says it in words.
         title: environment.yearning === true
           ? `${tr('envTypeYearning')} · ${environment.label}`
-          : `${tr('envTypeMysql')} · ${environment.label}`,
+          : `${tr(environment.driver === 'postgres' ? 'envTypePostgres' : environment.driver === 'mixed' ? 'envTypeMixed' : 'envTypeMysql')} · ${environment.label}`,
         detail: `${environment.instances.length} ${tr('envInstances', { s: dwPluralSuffix(environment.instances.length) })} · ${environment.databaseCount} ${tr('envDatabases', { s: dwPluralSuffix(environment.databaseCount) })}`,
         env: environment.env,
+        driver: environment.driver ?? 'mysql',
         instanceCount: environment.instances.length,
         databaseCount: environment.databaseCount,
         manual: environment.manual === true,
@@ -239,7 +242,7 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
   const openTableData = (row) => {
     const node = row.node
     if (node.kind !== 'table' && node.kind !== 'view') return
-    const statement = `SELECT *\nFROM \`${node.database}\`.\`${node.table}\`\nLIMIT 100`
+    const statement = `SELECT *\nFROM ${dwSqlTableReference(node.database, node.table, node.driver ?? 'mysql')}\nLIMIT 100`
     store.seedStatement(node, statement)
     // Run only the statement just appended: the tab may already hold earlier
     // statements, and sending the whole buffer would be a multi-statement error.

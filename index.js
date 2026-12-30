@@ -2,7 +2,7 @@
  * dsh-data-window — Host half.
  *
  * The browser needs three things the page cannot do itself: read the workspace's
- * own configuration, open a socket to MySQL, and keep the password out of the
+ * own configuration, open a socket to MySQL/PostgreSQL, and keep the password out of the
  * page. All three live here behind one route, `POST /dsh-data/rpc`, with one
  * action per request:
  *
@@ -14,10 +14,9 @@
  *   ddl        `SHOW CREATE TABLE` for one table
  *   query      one read-only statement, rows as arrays
  *
- * Every statement goes through the read-only gate in `src/host/mysql.js`, which
- * both refuses non-read verbs and opens each connection with
- * `SET SESSION TRANSACTION READ ONLY`, so the database rejects a write even if the
- * static check is ever wrong.
+ * 每条语句都经过 `src/host/sql.js` 的方言只读校验与 `src/host/mysql.js` 的网关；
+ * MySQL 连接用 `SET SESSION TRANSACTION READ ONLY`，PostgreSQL 连接用
+ * `default_transaction_read_only=on`，即使静态检查漏了，数据库也会拒绝写入。
  */
 import { mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -39,7 +38,7 @@ const PLUGIN_VERSION = (() => {
   }
 })()
 
-/** The Web carrier is the only hard dependency; MySQL is loaded by the runtime. */
+/** The Web carrier is the only hard dependency; database drivers are loaded at runtime. */
 export const inject = ['webServer']
 
 /** The one route this plugin serves. */

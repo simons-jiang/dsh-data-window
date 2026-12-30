@@ -37,6 +37,11 @@ Spring/Nacos 配置，从本机 Nacos 快照缓存里解析出各环境的主机
 - **工作区驱动的发现** — `bootstrap.yml` → Nacos data-id → 哪个 data-id 定义了每个
   `${…}` 占位符，就按 JVM 的解析方式去取值。不假定任何配置文件名。只显示这个项目
   声明的数据源；结果按工作区缓存，文件变化后自动重读。
+- **MySQL 与 PostgreSQL** — 配置发现与手动连接都识别两种引擎：MySQL 读
+  `jdbc:mysql://` / `r2dbc:mysql://`（以及裸 `mysql://`），PostgreSQL 读
+  `jdbc:postgresql://` / `jdbc:postgres://` / `r2dbc:postgresql://` 与裸
+  `postgresql://` URI，默认端口分别是 3306 与 5432。PostgreSQL 里树上的「库」是
+  数据库，表名显示为 `schema.table`；表/字段注释来自系统目录，建表语句由目录拼出。
 - **全机共用一棵资源树** — 工作区的配置只说明怎么*找到*它的数据库。树是所有打开过的
   工作区、共享手动连接和勾选库的并集，所以切工作区是把新主机并进来，不是替换整棵树；
   新工作区带来的环境自动展开。发现缓存和 SQL 控制台仍按工作区各存一份。
@@ -90,14 +95,16 @@ Spring/Nacos 配置，从本机 Nacos 快照缓存里解析出各环境的主机
   （Enter 提交、Esc 取消），右键菜单也能开始编辑或复制完整值（改过的单元格变蓝）；
   右键复制按改动过的字段和原主键拼出的单行 `UPDATE`。语句只复制、不执行；连接、
   子查询或没有主键的结果会拒绝。
-- **只读是结构保证** — 动词白名单、一次一条语句、写关键字扫描，加上每条池化连接上的
-  `SET SESSION TRANSACTION READ ONLY`，静态检查万一漏了服务端也会拒绝写。
+- **只读是结构保证** — 动词白名单、一次一条语句、按方言的写关键字扫描，加上每条池化
+  连接的会话只读（MySQL `SET SESSION TRANSACTION READ ONLY`，PostgreSQL
+  `default_transaction_read_only=on` 且每条查询都在显式 `READ ONLY` 事务里），
+  静态检查万一漏了服务端也会拒绝写。
 
 ### 安装
 
 ```sh
 cd dsh-data-window
-npm install --omit=dev     # 唯一运行时依赖 mysql2
+npm install --omit=dev     # 运行时依赖：mysql2 与 pg
 node build.mjs             # 从 src/client/*.js 重新生成 client.js
 ```
 
@@ -137,13 +144,15 @@ node build.mjs             # 从 src/client/*.js 重新生成 client.js
 | `connectTimeoutMs` | `8000` | 连接超时 |
 | `statementTimeoutMs` | `60000` | 单条语句超时；`0` 关闭 |
 | `connectionLimit` | `4` | 每个目标的连接池大小 |
-| `allowPublicKeyRetrieval` | `true` | 没有 TLS 时允许向服务器取 RSA 公钥；MySQL 8 默认认证方式首次登录必须有它 |
+| `allowPublicKeyRetrieval` | `true` | 没有 TLS 时允许向服务器取 RSA 公钥；MySQL 8 默认认证方式首次登录必须有它（PostgreSQL 不使用） |
 | `defaultLimit` | `200` | 默认行数上限 |
 | `cache` | `true` | `false` 表示每次打开都重读配置 |
 
 ### 限制
 
-- 只支持 MySQL / MariaDB。
+- 支持 MySQL / MariaDB 与 PostgreSQL。PostgreSQL 的只读会话由
+  `default_transaction_read_only=on` 保证；`sslmode`（`require` / `verify-ca` /
+  `verify-full`）从配置 URL 读取，手动连接表单目前没有单独的 TLS 开关。
 - 需要本机 Nacos 快照缓存和工作区自己的 `spring.datasource`。没有、或该应用从没
   启动过的项目，树是空的；快照里的其它 data-id 只用来读项目占位符点名的值。可选的
   AI 兜底和手动连接能补上；AI 路径需要 DSH 里配好 LLM provider，而且和别的路径一样，
@@ -204,6 +213,13 @@ The list below covers the window feature by feature.
   data-id defines each `${…}` placeholder, resolved the way the JVM does it. No
   configuration file name is assumed. Only the data sources this project declares
   are shown; results are cached per workspace and refreshed when the files change.
+- **MySQL and PostgreSQL** — both engines are recognised by discovery and manual
+  connections: MySQL through `jdbc:mysql://` / `r2dbc:mysql://` (and plain
+  `mysql://`), PostgreSQL through `jdbc:postgresql://` / `jdbc:postgres://` /
+  `r2dbc:postgresql://` and plain `postgresql://` URIs, with default ports 3306 and
+  5432. In PostgreSQL the tree's “database” is a real database and table names are
+  shown as `schema.table`; comments come from the system catalogs and DDL is
+  composed from them.
 - **One resource tree for the whole machine** — a workspace's configuration only
   says how to *find* its databases. The tree is the union of every workspace opened
   so far plus the shared manual connections and database picks, so switching
@@ -292,14 +308,17 @@ The list below covers the window feature by feature.
   never executed, and it is refused for joins, subqueries or results without a
   primary key.
 - **Read-only by construction** — verb whitelist, one statement per request, a
-  write-keyword scan, and `SET SESSION TRANSACTION READ ONLY` on every pooled
-  connection so the server refuses a write even if the static check is ever wrong.
+  dialect-aware write-keyword scan, and a read-only session on every pooled
+  connection (`SET SESSION TRANSACTION READ ONLY` for MySQL;
+  `default_transaction_read_only=on` plus an explicit `READ ONLY` transaction per
+  query for PostgreSQL) so the server refuses a write even if the static check is
+  ever wrong.
 
 ### Install
 
 ```sh
 cd dsh-data-window
-npm install --omit=dev     # mysql2, the only runtime dependency
+npm install --omit=dev     # runtime dependencies: mysql2 and pg
 node build.mjs             # regenerate client.js from src/client/*.js
 ```
 
@@ -343,13 +362,16 @@ Set these under the plugin row's `config` in `cordis.patch.yml`:
 | `connectTimeoutMs` | `8000` | Connect timeout |
 | `statementTimeoutMs` | `60000` | Per-statement timeout; `0` disables |
 | `connectionLimit` | `4` | Pool size per target |
-| `allowPublicKeyRetrieval` | `true` | Let the driver fetch the server's RSA public key when the socket has no TLS; MySQL 8's default auth plugin needs it for the first login |
+| `allowPublicKeyRetrieval` | `true` | Let the driver fetch the server's RSA public key when the socket has no TLS; MySQL 8's default auth plugin needs it for the first login (not used by PostgreSQL) |
 | `defaultLimit` | `200` | Default row limit |
 | `cache` | `true` | `false` re-reads the configuration on every open |
 
 ### Limits
 
-- MySQL / MariaDB only.
+- MySQL / MariaDB and PostgreSQL. PostgreSQL read-only sessions are enforced by
+  `default_transaction_read_only=on`; `sslmode` (`require` / `verify-ca` /
+  `verify-full`) is read from the configured URL, while the manual connection form
+  has no separate TLS toggle yet.
 - Requires a local Nacos snapshot cache and the workspace's own `spring.datasource`
   configuration. A project without one, or one that has never started, shows an empty
   tree; the other data-ids in the snapshot are read only for the values the

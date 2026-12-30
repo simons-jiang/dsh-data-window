@@ -25,9 +25,10 @@ function DwEnvInfoDialog({ tr, env, onClose }) {
     ? env.baseUrl
     : [env.instanceHost, env.instancePort === undefined ? undefined : String(env.instancePort)].filter((part) => part !== undefined && part !== '').join(':')
   const account = yearly ? env.account : env.instanceUser
+  const directType = env?.driver === 'postgres' ? 'envInfoPostgres' : env?.driver === 'mixed' ? 'envInfoMixed' : 'envInfoMysql'
   const rows = [
     dwEnvInfoRow('name', tr('envInfoName'), env?.label),
-    dwEnvInfoRow('type', tr('envInfoType'), yearly ? `Yearning · ${env.yearlyVersion ?? 'v3'}` : tr('envInfoMysql')),
+    dwEnvInfoRow('type', tr('envInfoType'), yearly ? `Yearning · ${env.yearlyVersion ?? 'v3'}` : tr(directType)),
     dwEnvInfoRow('addr', yearly ? tr('envInfoAddress') : tr('envInfoHost'), address),
     dwEnvInfoRow('account', tr('envInfoAccount'), account),
     yearly

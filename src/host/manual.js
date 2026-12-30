@@ -66,7 +66,7 @@ export function normalizeManualEntry(value) {
   if (value === null || typeof value !== 'object') return undefined
   // A Yearning connection is added through the same form because it is the same
   // decision ("give me this environment"), but it stores an address and an account
-  // instead of a MySQL host, and its databases come from Yearning at runtime.
+  // instead of a database host, and its databases come from Yearning at runtime.
   if (value.kind === 'yearning') {
     const baseUrl = normalizeYearningUrl(value.baseUrl)
     const username = String(value.username ?? '').trim()
@@ -87,15 +87,22 @@ export function normalizeManualEntry(value) {
   }
   const host = String(value.host ?? '').trim()
   const user = String(value.user ?? '').trim()
-  const port = Number(value.port ?? 3306)
+  const kind = /^postgres/i.test(String(value.kind ?? '')) ? 'postgres' : 'mysql'
+  const defaultPort = kind === 'postgres' ? 5432 : 3306
+  const rawPort = value.port
+  const port = rawPort === undefined || rawPort === null || String(rawPort).trim() === '' ? defaultPort : Number(rawPort)
   if (host === '' || !/^[A-Za-z0-9._:[\]-]+$/.test(host)) return undefined
   if (!Number.isInteger(port) || port < 1 || port > 65535) return undefined
   if (user === '' || user.includes('\u0000')) return undefined
   const database = String(value.database ?? '').trim()
   const label = String(value.label ?? '').trim().slice(0, MAX_LABEL) || `${host}:${port}`
   return {
-    id: `m:${stableId('manual-entry', label, host, String(port), user)}`,
-    kind: 'mysql',
+    // MySQL 条目保持旧 id 公式，避免升级后已有勾选的库与控制台找不到目标；
+    // PostgreSQL 是新引擎，在 id 里带上引擎名防止同主机同账号撞车。
+    id: kind === 'postgres'
+      ? `m:${stableId('manual-entry-postgres', label, host, String(port), user)}`
+      : `m:${stableId('manual-entry', label, host, String(port), user)}`,
+    kind,
     label,
     host,
     port,
@@ -103,6 +110,12 @@ export function normalizeManualEntry(value) {
     password: String(value.password ?? ''),
     database,
   }
+}
+
+/** 一个手动环境内的实例 id；MySQL 沿用旧公式保证兼容。 */
+export function manualInstanceId(env, host, port, user, driver = 'mysql') {
+  if (/^postgres/i.test(String(driver ?? ''))) return `i:${stableId('manual-postgres', env, host, String(port), user)}`
+  return `i:${stableId('manual', env, host, String(port), user)}`
 }
 
 /** Manual entries, one small JSON file per workspace. */
@@ -243,16 +256,19 @@ export function manualEnvironments(entries) {
   const groups = new Map()
   const targets = new Map()
   for (const entry of Array.isArray(entries) ? entries : []) {
-    // Yearning entries are not MySQL targets; they become an environment of their
+    // Yearning entries are not direct targets; they become an environment of their
     // own through the Yearning client, with ids prefixed `y:`.
     if (entry.kind === 'yearning') continue
+    const driver = /^postgres/i.test(String(entry.kind ?? '')) ? 'postgres' : 'mysql'
     const env = `manual:${stableId('manual-env', entry.label)}`
-    const instanceId = `i:${stableId('manual', env, entry.host, String(entry.port), entry.user)}`
+    const instanceId = manualInstanceId(env, entry.host, entry.port, entry.user, driver)
     const databaseId = `d:${stableId('manual', instanceId, entry.database)}`
     let group = groups.get(env)
     if (group === undefined) {
-      group = { env, label: entry.label, instances: [], targets: [], databaseCount: 0 }
+      group = { env, label: entry.label, driver, instances: [], targets: [], databaseCount: 0 }
       groups.set(env, group)
+    } else if (group.driver !== driver) {
+      group.driver = 'mixed'
     }
     let instance = group.instances.find((candidate) => candidate.id === instanceId)
     if (instance === undefined) {
@@ -260,6 +276,7 @@ export function manualEnvironments(entries) {
         id: instanceId,
         host: entry.host,
         port: entry.port,
+        driver,
         label: `${entry.host}:${entry.port}`,
         // The user typed this host, so it is the name to show in the tree — unlike
         // a discovered instance, there is no configuration alias hiding behind it.
@@ -278,6 +295,7 @@ export function manualEnvironments(entries) {
         user: entry.user,
         password: entry.password,
         database: undefined,
+        driver,
         manual: true,
       }])
     }
@@ -287,6 +305,7 @@ export function manualEnvironments(entries) {
         name: entry.database,
         user: entry.user,
         alias: entry.label,
+        driver,
         configured: true,
         manual: true,
       })
@@ -298,6 +317,7 @@ export function manualEnvironments(entries) {
         user: entry.user,
         password: entry.password,
         database: entry.database,
+        driver,
         manual: true,
       }])
     }
@@ -310,6 +330,7 @@ export function manualEnvironments(entries) {
     environments.push({
       env: group.env,
       label: group.label,
+      driver: group.driver,
       manual: true,
       cacheServerMatch: false,
       variableFiles: [],

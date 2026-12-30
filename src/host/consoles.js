@@ -46,6 +46,7 @@ function normalizeTabs(value) {
       dbId: tab.dbId,
       database: String(tab.database ?? ''),
       instanceLabel: String(tab.instanceLabel ?? ''),
+      driver: String(tab.driver ?? ''),
       sql: String(tab.sql ?? ''),
     }))
 }

@@ -251,8 +251,8 @@ SQL 标签页（库控制台 / 表控制台）右键出菜单：
 - **整数不丢精度**：`BIGINT` 这类 64 位整数以文本到达网格，19 位一位不少——驱动默认会把它当浮点数返回，`…595501` 会变成 `…595500`，而 id 读错一位就没法拿去核对；
 - **小数保留声明的小数位**：`DECIMAL` 同样是文本，`0.0900` 的尾零不丢；
 - **日期时间按服务端文本显示**：`DATE` 显示成 `2026-10-26`（不再是 `2026-10-26 00:00:00`），`DATETIME` / `TIMESTAMP` 是 `2026-10-26 00:00:00`，`TIME` 是 `08:30:00`；数值不经过 Host 的时区换算，`TIME` 也不会被补上一个 1970 的日期；
-- **表头类型带长度和精度**：来自表的列显示它**声明的**类型（`varchar(32)`、`decimal(13,2)`、`bigint`）。长度与精度在第一次读到这张表时从 `information_schema.COLUMNS` 查一次并缓存五分钟，所以翻页、重复执行不多付一次往返；计算列（`COUNT(*)`、`CAST(…)`、运算结果）没有声明可读，退回协议里的类型名（小写，如 `bigint`，`TEXT` / `BLOB` 仍按字符集区分）。
-- **表头悬停显示字段备注**：鼠标停在一列的表头上，会弹出一张小卡片，依次是列名、类型、以及这张表为该列声明的 `COMMENT`（例如 `skc_id / bigint unsigned / ID`）。这张卡片由窗口自己绘制（原生提示要等约 1 秒、不能配色、还会被网格滚动容器裁掉），挂在 body 上所以盖得住表头，并跟随代码工作区的调色板；备注和类型来自同一次 `information_schema` 查询，不需要额外往返。
+- **表头类型带长度和精度**：来自表的列显示它**声明的**类型（MySQL 的 `varchar(32)`、`decimal(13,2)`、`bigint`，PostgreSQL 的 `character varying(32)`、`numeric(10,2)`、`integer`）。长度与精度在第一次读到这张表时从系统目录（MySQL `information_schema.COLUMNS`，PostgreSQL `pg_attribute` + `format_type`）查一次并缓存五分钟，所以翻页、重复执行不多付一次往返；计算列（`COUNT(*)`、`CAST(…)`、运算结果）没有声明可读，退回协议里的类型名（PostgreSQL 为 `pg_type` 里的类型名）；MySQL 的 `TEXT` / `BLOB` 仍按字符集区分。
+- **表头悬停显示字段备注**：鼠标停在一列的表头上，会弹出一张小卡片，依次是列名、类型、以及这张表为该列声明的 `COMMENT`（例如 `skc_id / bigint unsigned / ID`）。这张卡片由窗口自己绘制（原生提示要等约 1 秒、不能配色、还会被网格滚动容器裁掉），挂在 body 上所以盖得住表头，并跟随代码工作区的调色板；备注和类型来自同一次系统目录查询，不需要额外往返。
 
 ## 弹窗
 
@@ -281,7 +281,7 @@ SQL 标签页（库控制台 / 表控制台）右键出菜单：
 |---|---|
 | Excel 工作簿（.xlsx） | 表头 + 数据，数字写成数字单元格，超过 15 位的整数保留为文本（Excel 只存 15 位有效数字），NULL 为空单元格 |
 | CSV 文件（.csv） | 带 UTF-8 BOM（Excel 直接打开中文不乱码），逗号/引号/换行按 RFC 4180 转义，NULL 为空字段 |
-| INSERT SQL 脚本（.sql） | 每条一行 `INSERT INTO `库`.`表` (…) VALUES (…);`；只对**单表 SELECT** 可用。JOIN / 多表 / 子查询不强行猜目标表：点导出会**弹窗说明原因**（并写日志），不会静默失败 |
+| INSERT SQL 脚本（.sql） | 每条一行 `INSERT INTO …`；MySQL 是 `` `库`.`表` ``，PostgreSQL 是 `"schema"."表"`。只对**单表 SELECT** 可用。JOIN / 多表 / 子查询不强行猜目标表：点导出会**弹窗说明原因**（并写日志），不会静默失败 |
 
 **保存位置**：优先用浏览器的 File System Access API（`showSaveFilePicker`，弹系统保存框，用户自己选目录和文件名）；宿主不支持或拒绝时退回浏览器下载（文件进默认下载目录），运行日志会说明是下载而不是选路径。
 
@@ -295,11 +295,11 @@ SQL 标签页（库控制台 / 表控制台）右键出菜单：
 - 编辑入口：选中单元格后**右键 →「编辑单元格」**，或在详情弹窗点「编辑」（Enter 提交，Esc 取消）；改过的单元格背景变蓝，结果栏显示「N 处修改 / 复制 / 清除」；
 - 结果栏「N 处修改」旁边有 **复制**：一次把这个结果里**所有改过的行**各生成一条 UPDATE，按行号顺序用空行分隔复制走；
 - **右键**单元格 →「复制 UPDATE 语句」：用这一行里**已修改的列**生成
-  `UPDATE `库`.`表` SET … WHERE 主键 = …;`，只复制到剪贴板，**不会执行**（不带 `LIMIT 1`：主键 WHERE 已经唯一，而且 `UPDATE … LIMIT` 只有 MySQL 支持）；
+  `UPDATE … SET … WHERE 主键 = …;`（MySQL 用反引号、PostgreSQL 用双引号），只复制到剪贴板，**不会执行**（不带 `LIMIT 1`：主键 WHERE 已经唯一，而且 `UPDATE … LIMIT` 只有 MySQL 支持）；
 - WHERE 用**原始**主键值（主键被改动时，SET 里带新值、WHERE 仍用旧值定位）；
 - 需要三个前提，缺一个菜单项就是灰的并给出原因：
   1. 当前语句是**单表 SELECT**（JOIN、子查询、WITH 都不生成，避免定位歧义）；
-  2. 结果里有**主键列**（用 MySQL 的 `PRI_KEY_FLAG` 判断）；
+  2. 结果里有**主键列**（MySQL 用 `PRI_KEY_FLAG`，PostgreSQL 由系统目录的主键索引给出）；
   3. 这一行至少改过一个单元格。
 - 编辑草稿只属于当前结果：换页、重新执行、切标签都会清空；
 - 复制仍是唯一的出口——窗口没有任何写库通道，`UPDATE` 语句要你自己到别处执行。
@@ -308,8 +308,8 @@ SQL 标签页（库控制台 / 表控制台）右键出菜单：
 
 - 语句白名单：`SELECT` / `WITH` / `SHOW` / `DESC` / `EXPLAIN` / `TABLE`；
 - 一次请求只允许一条语句；
-- 语句体内出现 `insert/update/delete/drop/alter/truncate/...` 直接拒绝（含 `WITH ... DELETE`、`SELECT ... INTO OUTFILE`、`FOR UPDATE`）；
-- 每条连接建立后执行 `SET SESSION TRANSACTION READ ONLY`，即使静态检查漏了，**数据库本身也会拒绝写入**。
+- 语句体内出现 `insert/update/delete/drop/alter/truncate/...` 直接拒绝（含 `WITH ... DELETE`、`SELECT ... INTO OUTFILE`、`FOR UPDATE`）；PostgreSQL 额外拒绝 `EXPLAIN ANALYZE`（会真的执行）、`SELECT INTO` 与序列/大对象/advisory lock 等写入或加锁函数，字符串与引用标识符里的词不参与判断；
+- MySQL 每条连接建立后执行 `SET SESSION TRANSACTION READ ONLY`；PostgreSQL 连接使用 `default_transaction_read_only=on`（启动参数 + 连接池 `verify` 再设置一次），且每条查询都在显式 `BEGIN TRANSACTION READ ONLY` 中执行，并强制扩展查询协议，一次只解析一条语句。即使静态检查漏了或函数改了会话默认，**数据库本身也会拒绝写入**。
 
 ## 配置项（`cordis.patch.yml` 里的 `config`）
 
@@ -319,7 +319,7 @@ SQL 标签页（库控制台 / 表控制台）右键出菜单：
 | `groups` | 全部 | 只读这些 group，例如 `[business]` |
 | `envOrder` | `dev1, dev, qa2, qa1, ...` | 环境在树里的排序 |
 | `connectTimeoutMs` | `8000` | 建连超时 |
-| `statementTimeoutMs` | `60000` | 单条语句超时（`max_execution_time`），`0` 关闭 |
+| `statementTimeoutMs` | `60000` | 单条语句超时（MySQL `max_execution_time`，PostgreSQL `statement_timeout`），`0` 关闭 |
 | `connectionLimit` | `4` | 每个目标的连接池大小 |
 | `allowPublicKeyRetrieval` | `true` | 无 TLS 时允许从服务器取 RSA 公钥（MySQL 8 的 `caching_sha2_password` 首连必需），`false` 恢复 mysql2 的拒绝行为 |
 | `defaultLimit` | `200` | 默认行数上限（面板里可改到 2000） |
@@ -330,7 +330,7 @@ SQL 标签页（库控制台 / 表控制台）右键出菜单：
 
 ## 已知边界
 
-- 只支持 MySQL / MariaDB（读的是 `jdbc:mysql://` 与 `information_schema`）。
+- 支持 MySQL / MariaDB 与 PostgreSQL（发现读 `jdbc:mysql://`、`jdbc:postgresql://`、`r2dbc:*` 与裸数据库 URI；元数据分别读 `information_schema` 与 PostgreSQL 系统目录）。PostgreSQL 表名一律带 schema（`schema.table`），只读会话用 `default_transaction_read_only=on`。
 - 需要本机已有 Nacos 快照缓存，并且工作区自己的配置里有 `spring.datasource`；缺一个，规则解析就是空的（不会再拿快照里其它 data-id 声明的实例兜底）。此时可以用「AI 分析」兜底，但它同样要求 Host 有可用的模型，并且候选必须连得上。
 - 账号密码由工作区配置提供，窗口不保存第二份；发现缓存每个工作区一份 0600，只含该项目的解析结果，删掉它等于只“忘记”这个项目怎么找到库（共享树里的手动连接与勾选的库不受影响）。
 - 同一时刻只连一个实例的库：跨库查询请用 `库名.表名`。

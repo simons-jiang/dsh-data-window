@@ -28,12 +28,17 @@ const DW_SQL_FUNCTIONS = new Set(`count sum avg min max coalesce ifnull nullif i
 /** Literals that are keywords in effect. */
 const DW_SQL_LITERALS = new Set(['null', 'true', 'false'])
 
-const DW_SQL_OPERATORS = ['<=>', '<=', '>=', '<>', '!=', '||', '&&', ':=', '=', '<', '>', '+', '-', '*', '/', '%', '!', '&', '|', '^', '~']
+const DW_SQL_OPERATORS = [
+  '!~~*', '!~~', '~~*', '~~', '->>', '#>>', '<=>', '!~*', '@?', '@@',
+  '::', ':=', '->', '#>', '@>', '<@', '?|', '?&', '||', '&&', '<=', '>=', '<>', '!=', '<<', '>>', '!~', '~*',
+  '=', '<', '>', '+', '-', '*', '/', '%', '!', '&', '|', '^', '~',
+]
 const DW_SQL_PUNCT = new Set(['(', ')', ',', '.', ';', '[', ']'])
 
 /** Split SQL into tokens; whitespace is kept so highlighting reproduces it. */
-export function dwSqlLex(text) {
+export function dwSqlLex(text, driver = 'mysql') {
   const source = String(text ?? '')
+  const postgres = /^postgres/i.test(String(driver ?? ''))
   const tokens = []
   let index = 0
   while (index < source.length) {
@@ -50,7 +55,7 @@ export function dwSqlLex(text) {
       tokens.push({ type: 'comment', value: source.slice(start, index), start, end: index })
       continue
     }
-    if (char === '#') {
+    if (char === '#' && !postgres) {
       index += 1
       while (index < source.length && source[index] !== '\n') index += 1
       tokens.push({ type: 'comment', value: source.slice(start, index), start, end: index })
@@ -63,10 +68,41 @@ export function dwSqlLex(text) {
       tokens.push({ type: 'comment', value: source.slice(start, index), start, end: index })
       continue
     }
+    if (postgres && char === '$') {
+      const tag = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(source.slice(index))
+      if (tag !== null) {
+        const marker = tag[0]
+        index += marker.length
+        const closing = source.indexOf(marker, index)
+        index = closing < 0 ? source.length : closing + marker.length
+        tokens.push({ type: 'string', value: source.slice(start, index), start, end: index })
+        continue
+      }
+    }
+    if (postgres && (char === 'e' || char === 'E') && source[index + 1] === "'") {
+      index += 2
+      while (index < source.length) {
+        if (source[index] === '\\') {
+          index += 2
+          continue
+        }
+        if (source[index] === "'") {
+          if (source[index + 1] === "'") {
+            index += 2
+            continue
+          }
+          index += 1
+          break
+        }
+        index += 1
+      }
+      tokens.push({ type: 'string', value: source.slice(start, index), start, end: index })
+      continue
+    }
     if (char === "'" || char === '"' || char === '`') {
       index += 1
       while (index < source.length) {
-        if (source[index] === '\\') {
+        if (!postgres && source[index] === '\\') {
           index += 2
           continue
         }
@@ -82,7 +118,8 @@ export function dwSqlLex(text) {
       }
       const value = source.slice(start, index)
       const closed = value.length > 1 && value[value.length - 1] === char
-      tokens.push({ type: closed ? (char === '`' ? 'identifier' : 'string') : 'string', value, start, end: index })
+      const identifier = char === '`' || (char === '"' && postgres)
+      tokens.push({ type: closed ? (identifier ? 'identifier' : 'string') : 'string', value, start, end: index })
       continue
     }
     if (/[0-9]/.test(char)) {
@@ -97,6 +134,12 @@ export function dwSqlLex(text) {
         while (index < source.length && /[0-9]/.test(source[index])) index += 1
       }
       tokens.push({ type: 'number', value: source.slice(start, index), start, end: index })
+      continue
+    }
+    const operator = DW_SQL_OPERATORS.find((candidate) => source.startsWith(candidate, index))
+    if (operator !== undefined && (postgres || (char !== '@' && char !== '?'))) {
+      index += operator.length
+      tokens.push({ type: 'operator', value: operator, start, end: index })
       continue
     }
     if (char === '@' || char === '?') {
@@ -121,12 +164,6 @@ export function dwSqlLex(text) {
       tokens.push({ type, value, start, end: index })
       continue
     }
-    const operator = DW_SQL_OPERATORS.find((candidate) => source.startsWith(candidate, index))
-    if (operator !== undefined) {
-      index += operator.length
-      tokens.push({ type: 'operator', value: operator, start, end: index })
-      continue
-    }
     index += 1
     tokens.push({ type: DW_SQL_PUNCT.has(char) ? 'punct' : 'identifier', value: char, start, end: index })
   }
@@ -143,9 +180,9 @@ export function dwSqlLex(text) {
  * @returns `{ base, size, offset }`: the SQL without its LIMIT, the page capacity,
  *   and the offset the statement asked for (`LIMIT 100`, `LIMIT 20, 100`, `LIMIT 100 OFFSET 20`)
  */
-export function dwSqlPage(text) {
+export function dwSqlPage(text, driver = 'mysql') {
   const source = String(text ?? '')
-  const tokens = dwSqlLex(source).filter((token) => token.type !== 'space' && token.type !== 'comment')
+  const tokens = dwSqlLex(source, driver).filter((token) => token.type !== 'space' && token.type !== 'comment')
   let end = tokens.length
   while (end > 0 && tokens[end - 1].value === ';') end -= 1
   let depth = 0
@@ -187,9 +224,9 @@ export function dwSqlPage(text) {
  * ambiguous, and inventing one would produce an INSERT that writes to the wrong
  * place. The caller surfaces that refusal to the user instead.
  */
-export function dwSqlTargetTable(text) {
+export function dwSqlTargetTable(text, driver = 'mysql') {
   const source = String(text ?? '')
-  const tokens = dwSqlLex(source).filter((token) => token.type !== 'space' && token.type !== 'comment')
+  const tokens = dwSqlLex(source, driver).filter((token) => token.type !== 'space' && token.type !== 'comment')
   let end = tokens.length
   while (end > 0 && tokens[end - 1].value === ';') end -= 1
   if (end === 0 || tokens[0].value.toLowerCase() !== 'select') return undefined
@@ -233,7 +270,7 @@ export function dwSqlTargetTable(text) {
     if (token === undefined) return undefined
     if (token.type !== 'identifier' && token.type !== 'string') return undefined
     index += 1
-    return token.value.replace(/^`|`$/g, '')
+    return dwSqlUnquote(token.value)
   }
   const first = readName()
   if (first === undefined) return undefined
@@ -257,6 +294,30 @@ export function dwSqlTargetTable(text) {
   return { database, table }
 }
 
+/** 引用一个标识符：PostgreSQL 用双引号，MySQL 用反引号。 */
+export function dwSqlQuoteName(value, driver = 'mysql') {
+  const quote = /^postgres/i.test(String(driver ?? '')) ? '"' : '`'
+  return `${quote}${String(value).replaceAll(quote, quote + quote)}${quote}`
+}
+
+/**
+ * 构造表引用。
+ *
+ * MySQL 的库在连接之外，所以引用要带库名前缀；PostgreSQL 的表名本身就是
+ * `schema.table`，库由连接决定，不能再加一段。
+ */
+export function dwSqlTableReference(database, table, driver = 'mysql') {
+  if (/^postgres/i.test(String(driver ?? ''))) {
+    return String(table ?? '')
+      .split('.')
+      .filter((part) => part !== '')
+      .map((part) => dwSqlQuoteName(part, 'postgres'))
+      .join('.')
+  }
+  const prefix = database === undefined || database === null || database === '' ? '' : `${dwSqlQuoteName(database, 'mysql')}.`
+  return `${prefix}${dwSqlQuoteName(table, 'mysql')}`
+}
+
 /** One SQL literal: numbers stay bare, everything else is quoted with '' doubling. */
 export function dwSqlLiteral(value, numeric) {
   if (value === null || value === undefined) return 'NULL'
@@ -266,9 +327,13 @@ export function dwSqlLiteral(value, numeric) {
 }
 
 /** Build the UPDATE a result row editor copies; it is never executed here. */
-export function dwSqlUpdate(target, assignments, conditions) {
-  const quote = (name) => `\`${String(name).replace(/`/g, '``')}\``
-  const from = target.database === '' ? quote(target.table) : `${quote(target.database)}.${quote(target.table)}`
+export function dwSqlUpdate(target, assignments, conditions, driver = 'mysql') {
+  const quote = (name) => dwSqlQuoteName(name, driver)
+  // 这里 target.database 来自 SQL 解析结果：MySQL 是库名，PostgreSQL 是 schema 名，
+  // 两者都应当出现在表引用里；与资源树里 PostgreSQL 的「库」不是同一概念。
+  const from = target.database === undefined || target.database === null || target.database === ''
+    ? quote(target.table)
+    : `${quote(target.database)}.${quote(target.table)}`
   const set = assignments.map((entry) => `${quote(entry.column)} = ${dwSqlLiteral(entry.value, entry.numeric)}`).join(', ')
   const where = conditions.map((entry) => `${quote(entry.column)} = ${dwSqlLiteral(entry.value, entry.numeric)}`).join(' AND ')
   // No LIMIT: the WHERE is the row's primary key, so it is already unique, and
@@ -276,8 +341,9 @@ export function dwSqlUpdate(target, assignments, conditions) {
   return `UPDATE ${from}\nSET ${set}\nWHERE ${where};`
 }
 
-/** MySQL's PRI_KEY_FLAG marks the columns of the primary key. */
+/** 主键标记：MySQL 来自 PRI_KEY_FLAG，PostgreSQL 由网关直接给出 primaryKey。 */
 export function dwIsPrimaryKey(column) {
+  if (column?.primaryKey === true) return true
   return (Number(column?.flags ?? 0) & 2) === 2
 }
 
@@ -308,7 +374,7 @@ function dwSqlTableName(value) {
   let lastDot = -1
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index]
-    if (char === '`') quoted = !quoted
+    if (char === '`' || char === '"') quoted = !quoted
     else if (char === '.' && !quoted) lastDot = index
   }
   return dwSqlUnquote(text.slice(lastDot + 1).trim())
@@ -323,7 +389,7 @@ function dwSqlTableName(value) {
 export function dwSqlTableRefs(text) {
   const refs = []
   const seen = new Set()
-  const pattern = /\b(from|join)\s+((?:`[^`]+`|[A-Za-z0-9_$]+)(?:\.(?:`[^`]+`|[A-Za-z0-9_$]+))?)(?:\s+(?:as\s+)?(`[^`]+`|[A-Za-z_][A-Za-z0-9_$]*))?/gi
+  const pattern = /\b(from|join)\s+((?:`[^`]+`|"[^"]+"|[A-Za-z0-9_$]+)(?:\.(?:`[^`]+`|"[^"]+"|[A-Za-z0-9_$]+))?)(?:\s+(?:as\s+)?(`[^`]+`|"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?/gi
   let match
   while ((match = pattern.exec(String(text ?? ''))) !== null) {
     const table = dwSqlTableName(match[2])
@@ -341,14 +407,14 @@ export function dwSqlTableRefs(text) {
 /** The word being typed and the context around it. */
 function dwSqlCompletionPrefix(source, caret) {
   let start = caret
-  while (start > 0 && /[A-Za-z0-9_$`]/.test(source[start - 1])) start -= 1
-  const prefix = source.slice(start, caret).replace(/`/g, '')
+  while (start > 0 && /[A-Za-z0-9_$`"]/.test(source[start - 1])) start -= 1
+  const prefix = source.slice(start, caret).replace(/[`"]/g, '')
   let qualifier = ''
   let before = source.slice(0, start).replace(/\s+$/, '')
   if (before.endsWith('.')) {
-    const match = /([A-Za-z0-9_$`]+)\.$/.exec(before)
+    const match = /([A-Za-z0-9_$`"]+)\.$/.exec(before)
     qualifier = match === null ? '' : dwSqlUnquote(match[1])
-    before = before.slice(0, -1 - qualifier.length).replace(/\s+$/, '')
+    before = (match === null ? before.slice(0, -1) : before.slice(0, before.length - match[0].length)).replace(/\s+$/, '')
   }
   const previous = /([A-Za-z_][A-Za-z0-9_$]*)$/.exec(before)
   return {
@@ -376,7 +442,7 @@ function dwSqlSuggestionKind(context) {
  * `schema` is the Host's map of the current database (`{ tables: [{ name,
  * columns: [{ name, type }] }] }`); without it the list degrades to keywords.
  */
-export function dwSqlCompletion(text, caret, schema, tr) {
+export function dwSqlCompletion(text, caret, schema, tr, driver = 'mysql') {
   // 文案只有三个，缺 translator 时用英文兜底，保证函数单独被调用也不会露出 key。
   const fallback = {
     completeColumnCount: (values) => `${values?.count ?? 0} columns`,
@@ -403,7 +469,15 @@ export function dwSqlCompletion(text, caret, schema, tr) {
     items.push({ label, kind: type, detail })
   }
 
-  const tableWith = (name) => tables.find((table) => table.name.toLowerCase() === name.toLowerCase())
+  const tableWith = (name) => {
+    const wanted = name.toLowerCase()
+    const exact = tables.find((table) => table.name.toLowerCase() === wanted)
+    if (exact !== undefined) return exact
+    if (/^postgres/i.test(String(driver ?? ''))) {
+      return tables.find((table) => String(table.name ?? '').toLowerCase().endsWith(`.${wanted}`))
+    }
+    return undefined
+  }
 
   if (context.qualifier !== '') {
     const ref = refs.find((entry) => entry.alias.toLowerCase() === context.qualifier.toLowerCase())
@@ -484,8 +558,8 @@ function dwSqlIndent(level) {
  * line, joins and boolean operators indented one level. Keyword case and inline
  * spacing are preserved; only line breaks and indentation move.
  */
-export function dwFormatSql(text) {
-  const tokens = dwSqlSignificant(dwSqlLex(text))
+export function dwFormatSql(text, driver = 'mysql') {
+  const tokens = dwSqlSignificant(dwSqlLex(text, driver))
   if (tokens.length === 0) return ''
 
   const lines = []

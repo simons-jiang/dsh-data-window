@@ -18,7 +18,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wri
 import { basename, join } from 'node:path'
 
 /** Bump when the payload shape changes so old entries are discarded. */
-const CACHE_VERSION = 7
+const CACHE_VERSION = 8
 
 /** One workspace file before its entry is dropped rather than grown. */
 const MAX_ENTRY_BYTES = 4 * 1024 * 1024

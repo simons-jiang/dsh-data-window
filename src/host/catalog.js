@@ -21,11 +21,6 @@ const MAX_CONNECTIONS = 200
 /** One cached discovery document is bounded; a corrupt one is skipped. */
 const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
 
-/** Keys one connection by what a user recognises and what identifies it. */
-function connectionKey(host, port, user) {
-  return `${host}\u0000${port}\u0000${user}`
-}
-
 /** Read one JSON file, skipping anything unreadable. */
 function readJson(file) {
   try {
@@ -66,11 +61,15 @@ export class ConnectionCatalog {
   /** Every known connection, with the password, keyed and deduped. */
   entries() {
     const found = new Map()
-    const ensure = (host, port, user, password) => {
-      const id = `c:${stableId('connection', host, String(port), user)}`
+    const ensure = (host, port, user, password, driver) => {
+      const engine = /^postgres/i.test(String(driver ?? '')) ? 'postgres' : 'mysql'
+      // MySQL 连接保留旧 id；PostgreSQL 的 id 带上引擎，避免同主机同账号串用密码。
+      const id = engine === 'postgres'
+        ? `c:${stableId('connection-postgres', host, String(port), user)}`
+        : `c:${stableId('connection', host, String(port), user)}`
       let entry = found.get(id)
       if (entry === undefined) {
-        entry = { id, host, port, user, password, databases: new Set(), labels: new Set() }
+        entry = { id, driver: engine, host, port, user, password, databases: new Set(), labels: new Set() }
         found.set(id, entry)
       }
       if (entry.password === '' && password !== '') entry.password = password
@@ -92,7 +91,8 @@ export class ConnectionCatalog {
           const user = String(instance?.user ?? '')
           if (host === '' || !Number.isInteger(port) || port < 1 || user === '') continue
           const target = targets.get(instance?.id)
-          const entry = ensure(host, port, user, String(target?.password ?? ''))
+          const driver = String(instance?.driver ?? target?.driver ?? 'mysql')
+          const entry = ensure(host, port, user, String(target?.password ?? ''), driver)
           for (const database of Array.isArray(instance?.databases) ? instance.databases : []) {
             const name = String(database?.name ?? '')
             if (name !== '') entry.databases.add(name)
@@ -114,7 +114,8 @@ export class ConnectionCatalog {
         const port = Number(stored?.port ?? 0)
         const user = String(stored?.user ?? '')
         if (host === '' || !Number.isInteger(port) || port < 1 || user === '') continue
-        const entry = ensure(host, port, user, String(stored?.password ?? ''))
+        const driver = /^postgres/i.test(String(stored?.kind ?? '')) ? 'postgres' : 'mysql'
+        const entry = ensure(host, port, user, String(stored?.password ?? ''), driver)
         const database = String(stored?.database ?? '')
         if (database !== '') entry.databases.add(database)
         const label = [workspace, String(stored?.label ?? '')].filter((part) => part !== '').join(' · ')
@@ -133,6 +134,7 @@ export class ConnectionCatalog {
   list() {
     return this.entries().map((entry) => ({
       id: entry.id,
+      driver: entry.driver,
       host: entry.host,
       port: entry.port,
       user: entry.user,

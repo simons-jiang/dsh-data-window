@@ -43,6 +43,7 @@ function dwBridgeDatabases(state) {
           env: environment.env,
           envLabel: environment.label ?? environment.env,
           instanceLabel: instance.label ?? '',
+          driver: database.driver ?? instance.driver ?? environment.driver ?? 'mysql',
           // 资源树是全机共享的，同一个实例下会挂着别的项目的库；只有本项目发现出来的
           // 库才带这个标记，`openSql` 靠它选库。
           inWorkspace: database.inWorkspace === true,
@@ -138,17 +139,20 @@ async function dwBridgeHandle(detail, deps) {
       // caller can tell the user another database also has this table.
       const target = scoped[0]
       layout()?.selectPanel?.(DW_PANEL_ID)
-      const sql = `SELECT *\nFROM \`${target.database}\`.\`${table}\`\nLIMIT 100`
+      const tableName = String(target.table ?? table)
+      const driver = String(target.driver ?? 'mysql')
+      const sql = `SELECT *\nFROM ${dwSqlTableReference(target.database, tableName, driver)}\nLIMIT 100`
       store.seedStatement({
         dbId: target.dbId,
         database: target.database,
         env: target.env,
         instanceLabel: target.instanceLabel ?? '',
-        table,
+        table: tableName,
+        driver,
       }, sql)
       await store.runActiveTab(sql)
       const state = store.getState()
-      const tab = state.tabs.find((entry) => entry.id === `sql:${target.dbId}:tbl:${table}`)
+      const tab = state.tabs.find((entry) => entry.id === `sql:${target.dbId}:tbl:${tableName}`)
       if (tab?.error !== undefined && tab.error !== '') {
         dwBridgeRespond(id, action, {
           ok: false,

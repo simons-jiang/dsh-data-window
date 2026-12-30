@@ -3,6 +3,20 @@
 > 从 0.2.2 起，每个版本同时提供中文与 English；更早的条目只有 English。
 > From 0.2.2 on, every release is written in Chinese and English; earlier entries are English only.
 
+## [0.2.7] — 2026-12-30
+
+### 中文
+
+#### 新增
+
+- **PostgreSQL 兼容**：配置发现、AI 兜底与手动连接都识别 PostgreSQL（`jdbc:postgresql://`、`jdbc:postgres://`、`r2dbc:postgresql://` 及裸 `postgresql://` URI，默认端口 5432；`sslmode` 与 `currentSchema` 一并读取）。资源树里 PostgreSQL 的库是数据库、表名显示为 `schema.table`，表结构、注释、DDL 与只读查询走 `pg` 驱动；手动连接表单增加「PostgreSQL 直连」类型。只读校验按方言拆分（美元引号、双引号标识符、`#` 运算符、`EXPLAIN ANALYZE`、`SELECT INTO` 等），服务端用 `default_transaction_read_only=on` 兜底，所有查询强制扩展查询协议。
+
+### English
+
+#### Added
+
+- **PostgreSQL support**: discovery, the AI fallback and manual connections now recognise PostgreSQL (`jdbc:postgresql://`, `jdbc:postgres://`, `r2dbc:postgresql://` and plain `postgresql://` URIs, default port 5432; `sslmode` and `currentSchema` are read too). In the tree a PostgreSQL database is the real database and tables are shown as `schema.table`; metadata, comments, DDL and read-only queries use the `pg` driver, and the manual connection form has a “PostgreSQL connection” type. SQL validation is dialect-aware (dollar quotes, double-quoted identifiers, the `#` operator, `EXPLAIN ANALYZE`, `SELECT INTO`, …), the server enforces `default_transaction_read_only=on`, and every query uses the extended query protocol.
+
 ## [0.2.6] — 2026-12-21
 
 ### 中文

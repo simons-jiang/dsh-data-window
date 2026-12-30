@@ -8,7 +8,7 @@ DSH 数据库窗口插件：资源树 + 每个库一个只读 SQL 工作台。�
 
 ## 不可让步的三条
 
-1. **只读**。任何改动都不能放松 `src/host/mysql.js` 的四层拦截（白名单 / 单语句 / 写关键字 / `SET SESSION TRANSACTION READ ONLY`）。这是用户的硬约束，不是可选项。
+1. **只读**。任何改动都不能放松 `src/host/sql.js` 与 `src/host/mysql.js` / `src/host/postgres.js` 的四层拦截（白名单 / 单语句 / 写关键字 / 会话只读：MySQL 用 `SET SESSION TRANSACTION READ ONLY`，PostgreSQL 用 `default_transaction_read_only=on` 加连接池 `verify`，且每条查询在显式 `BEGIN TRANSACTION READ ONLY` 中执行）。这是用户的硬约束，不是可选项。
 2. **密码不出 Host**。客户端只拿不透明连接 id（`i:…` / `d:…`），凭据只在 Host 进程内存与 0600 缓存文件里。
 3. **不覆盖用户 SQL，只追加**。树上的动作只往控制台末尾追加语句，绝不改写已有内容。每张表在工作区里只有一个标签：双击表打开/聚焦 `sql:<dbId>:tbl:<table>`，并在最下方追加一条该表的基础查询；不再创建编号副本。
 
@@ -18,15 +18,17 @@ DSH 数据库窗口插件：资源树 + 每个库一个只读 SQL 工作台。�
 |---|---|
 | `index.js` | Host 入口：注册 `POST /dsh-data/rpc`、构造控制器、读 package 版本用于缓存失效 |
 | `src/host/yaml.js` | YAML 子集解析（缩进映射/列表/多文档/注释/引号），`${a.b:default}` 占位符解析 |
-| `src/host/discovery.js` | 配置发现：`bootstrap.yml` → 应用名 → Nacos 快照 → 按占位符找定义变量的 data-id（不假定文件名），产出环境/实例/库与连接目标表 |
-| `src/host/mysql.js` | 只读网关：连接池、语句校验、元数据与 DDL 查询、行数上限 |
+| `src/host/discovery.js` | 配置发现：`bootstrap.yml` → 应用名 → Nacos 快照 → 按占位符找定义变量的 data-id（不假定文件名），产出环境/实例/库与连接目标表；识别 `jdbc:mysql://`、`jdbc:postgresql://`、`r2dbc:*` 与裸 URI，目标带 `driver` |
+| `src/host/sql.js` | 方言感知的只读校验、行数限制/总数改写、引用与结果值归一化（MySQL / PostgreSQL） |
+| `src/host/mysql.js` | 网关入口 `DataGateway`：目标/连接池管理、MySQL 连接池与元数据，按 `target.driver` 路由到 PostgreSQL 实现 |
+| `src/host/postgres.js` | PostgreSQL 连接池（只读、语句超时）、元数据/DDL/ping 与只读查询 |
 | `src/host/rpc.js` | action 分发（discover/ping/databases/tables/columns/schema/ddl/query/consoles/saveConsoles/config/forget）、错误→HTTP 映射 |
 | `src/host/cache.js` | 每个工作区一份发现缓存（文件指纹 + 插件版本），0600，写临时文件再 rename |
 | `src/host/consoles.js` | 每个工作区一份 SQL 控制台快照（只存语句，0600，原子写） |
 | `src/host/ai.js` | AI 兜底：证据收集与脱敏、提示词、候选解析、凭据回读、连接校验、内存缓存 |
 | `src/host/update.js` | 设置页右上角的自更新：读 npm `latest` 与当前版本比较，有新版本才交给 profile 的 `pluginManager.updateBundle`；链接安装、无管理器、安装被拒分别返回自己的错误码 |
 | `src/host/yearning.js` | Yearning 通道，3.x 与 2.x 两套（3.x：`source_id` + WebSocket/msgpack；2.x：`idc` + 数据源名 + `POST /query/results`），版本按数据源列表结构自动识别。Yearning 在树里**是一个环境**（每个手动条目一个），连接 id 用 `y:<entryId>|<sourceId>|<database>` 前缀，`tables/columns/schema/ddl/count/query` 由 rpc 按前缀路由过来；凭据只存在手动条目的 0600 文件里 |
-| `src/host/manual.js` | 手动连接：全机共享一份 0600 条目文件（首次启动合并旧的按工作区文件）+ 环境/实例/库与连接目标表；`kind` 区分 MySQL 直连与 Yearning，Yearning 条目额外带审批目标（环境/数据源/库/审核人/说明/导出） |
+| `src/host/manual.js` | 手动连接：全机共享一份 0600 条目文件（首次启动合并旧的按工作区文件）+ 环境/实例/库与连接目标表；`kind` 区分 `mysql` / `postgres` 直连与 Yearning，Yearning 条目额外带审批目标（环境/数据源/库/审核人/说明/导出） |
 | `src/host/catalog.js` | 本机已解析/已手动添加的连接目录（跨工作区去重，列表不含密码，保存时按 id 取密码） |
 | `src/host/remembered.js` | 记住用户勾选的库（全机共享一份 0600 文件），下次发现时并进实例 |
 | `src/host/shared.js` | 把各工作区发现结果 + 共享手动连接 + 共享勾选库拼成**同一棵树**，并返回本工作区的 `focus`；本项目发现出来的库带 `inWorkspace: true`（树是全机共享的，别的项目的库也会挂进来，`openSql` 靠这个标记选库） |
@@ -115,10 +117,10 @@ node test/ui-verify.mjs "http://127.0.0.1:<port>/?token=<令牌>" \
 
 ## 已知边界
 
-- 只支持 MySQL/MariaDB。
-- 规则解析依赖本机 Nacos 快照与工作区自己的 `spring.datasource`；缺失时规则结果是空的（不再用快照里其它 data-id 兜底列实例），可以改用 AI 分析或手动添加连接。
+- 支持 MySQL/MariaDB 与 PostgreSQL。PostgreSQL 的树节点「库」是数据库，表名一律 `schema.table`；只读会话用 `default_transaction_read_only=on`，不提供写通道。
+- 规则解析依赖本机 Nacos 快照与工作区自己的 `spring.datasource`（`jdbc:mysql://`、`jdbc:postgresql://`、`r2dbc:*` 或裸数据库 URI）；缺失时规则结果是空的（不再用快照里其它 data-id 兜底列实例），可以改用 AI 分析或手动添加连接。
 - 查询不能取消，最长 60 秒（`statementTimeoutMs`）。
-- 一次只连一个实例的库；跨库请写 `库名.表名`。
+- 一次只连一个实例的库；MySQL 跨库请写 `库名.表名`，PostgreSQL 在同一数据库内跨 schema 写 `schema.table`（PostgreSQL 不支持跨数据库查询）。
 - 远端是 `github.com/simons-jiang/dsh-data-window`（公开仓库，截图与文档已脱敏）；提交与推送仍需用户明确发话（全局规范）。
 
 ## 待办（按价值排序）

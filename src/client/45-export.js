@@ -112,9 +112,11 @@ function dwExportLiteral(value, numeric) {
 }
 
 /** INSERT statements for the displayed rows; the caller must know the table. */
-export function dwInsertText(target, columns, rows, numeric) {
-  const quote = (name) => `\`${String(name).replace(/`/g, '``')}\``
-  const from = target.database === '' ? quote(target.table) : `${quote(target.database)}.${quote(target.table)}`
+export function dwInsertText(target, columns, rows, numeric, driver = 'mysql') {
+  const quote = (name) => dwSqlQuoteName(name, driver)
+  const from = target.database === undefined || target.database === null || target.database === ''
+    ? quote(target.table)
+    : `${quote(target.database)}.${quote(target.table)}`
   const names = columns.map((column) => quote(column.name)).join(', ')
   return `${rows.map((row) => `INSERT INTO ${from} (${names}) VALUES (${columns.map((column, index) => dwExportLiteral(row[index], numeric[index])).join(', ')});`).join('\n')}\n`
 }

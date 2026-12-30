@@ -82,7 +82,7 @@ window.dispatchEvent(new CustomEvent('dsh-data-window:response', {
     env: 'dev1',
     instanceLabel: '…:3306',
     tabId: 'sql:d:…:tbl:after_sale_order',
-    candidates: [{ dbId, database, env, envLabel, instanceLabel }],
+    candidates: [{ dbId, database, table, driver, env, envLabel, instanceLabel }],
   },
 }))
 ```

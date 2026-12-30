@@ -39,8 +39,14 @@ const MAX_DEPTH = 7
 /** How many configuration files one project may contribute. */
 const MAX_PROJECT_FILES = 60
 
-/** Schemas nobody browses in a work viewer. */
-const SYSTEM_SCHEMAS = new Set(['information_schema', 'mysql', 'performance_schema', 'sys', '__recycle_bin__'])
+/** MySQL 里没人浏览的系统库。 */
+const MYSQL_SYSTEM_SCHEMAS = new Set(['information_schema', 'mysql', 'performance_schema', 'sys', '__recycle_bin__'])
+
+/** PostgreSQL 的系统 schema；表与字段列表会过滤它们。 */
+const POSTGRES_SYSTEM_SCHEMAS = new Set(['pg_catalog', 'information_schema', 'pg_toast'])
+
+/** 向后兼容的别名：旧调用方按 MySQL 系统库理解。 */
+const SYSTEM_SCHEMAS = MYSQL_SYSTEM_SCHEMAS
 
 /** Stable short id for a connection target. */
 export function stableId(...parts) {
@@ -170,7 +176,14 @@ function groupDirectories(snapshotDir, groups) {
     .map((entry) => ({ group: entry.name, dir: join(snapshotDir, entry.name) }))
 }
 
-/** Every `jdbc:mysql://host:port/schema` datasource a document set declares. */
+/** 判断一个配置值是不是受支持的数据库 URL，并返回引擎名。 */
+function jdbcDriverOf(value) {
+  const match = /^(?:jdbc:|r2dbc:(?:pool:)?)?(postgresql|postgres|mysql):\/\//i.exec(String(value ?? '').trim())
+  if (match === null) return undefined
+  return /^postgres/i.test(match[1]) ? 'postgres' : 'mysql'
+}
+
+/** Every MySQL/PostgreSQL datasource a document set declares. */
 export function datasourceEntries(text) {
   const entries = []
   const seen = new Set()
@@ -181,13 +194,15 @@ export function datasourceEntries(text) {
     for (const [key, value] of flat) {
       if (typeof value !== 'string') continue
       if (!/(^|\.)(url|jdbc-url)$/.test(key)) continue
-      if (!/^jdbc:mysql:\/\//i.test(value)) continue
+      const driver = jdbcDriverOf(value)
+      if (driver === undefined) continue
       const prefix = key.replace(/\.(url|jdbc-url)$/, '')
       if (!/datasource/i.test(prefix)) continue
       if (seen.has(prefix)) continue
       seen.add(prefix)
       entries.push({
         prefix,
+        driver,
         url: value,
         username: flat.get(`${prefix}.username`) ?? flat.get(`${prefix}.user`) ?? '',
         password: flat.get(`${prefix}.password`) ?? flat.get(`${prefix}.passwd`) ?? '',
@@ -198,21 +213,73 @@ export function datasourceEntries(text) {
 }
 
 /**
- * Split a resolved JDBC URL into its host, port and schema.
+ * Split a resolved JDBC / R2DBC / PostgreSQL URI into host, port, database and engine.
  *
  * The authority is a comma separated list when the driver fails over, so only the
  * first host is used; the viewer connects to one instance at a time.
  */
 export function parseJdbcUrl(url) {
-  const match = /^jdbc:mysql:\/\/([^/?#]+)\/([^?#]*)/i.exec(String(url).trim())
+  const match = /^(?:jdbc:|r2dbc:(?:pool:)?)?(postgresql|postgres|mysql):\/\/([^/?#]*)(?:\/([^?#]*))?(?:\?([^#]*))?/i.exec(String(url).trim())
   if (match === null) return undefined
-  const authority = match[1].split(',')[0].trim()
-  const schema = decodeURIComponent(match[2].trim())
-  const separator = authority.lastIndexOf(':')
-  const host = separator > 0 && /^[0-9]+$/.test(authority.slice(separator + 1)) ? authority.slice(0, separator) : authority
-  const port = separator > 0 && /^[0-9]+$/.test(authority.slice(separator + 1)) ? Number(authority.slice(separator + 1)) : 3306
+  const driver = /^postgres/i.test(match[1]) ? 'postgres' : 'mysql'
+  let authority = (match[2] ?? '').split(',')[0].trim()
+  let urlUser = ''
+  let urlPassword = ''
+  const at = authority.lastIndexOf('@')
+  if (at >= 0) {
+    const userinfo = authority.slice(0, at)
+    authority = authority.slice(at + 1)
+    const colon = userinfo.indexOf(':')
+    const rawUser = colon >= 0 ? userinfo.slice(0, colon) : userinfo
+    const rawPassword = colon >= 0 ? userinfo.slice(colon + 1) : ''
+    try {
+      urlUser = decodeURIComponent(rawUser)
+      urlPassword = decodeURIComponent(rawPassword)
+    } catch (error) {
+      void error
+      urlUser = rawUser
+      urlPassword = rawPassword
+    }
+  }
+  let host = authority
+  let port
+  if (authority.startsWith('[')) {
+    const close = authority.indexOf(']')
+    if (close > 0) {
+      host = authority.slice(1, close)
+      const tail = authority.slice(close + 1)
+      if (/^:[0-9]+$/.test(tail)) port = Number(tail.slice(1))
+    }
+  } else {
+    const separator = authority.lastIndexOf(':')
+    if (separator > 0 && /^[0-9]+$/.test(authority.slice(separator + 1))) {
+      host = authority.slice(0, separator)
+      port = Number(authority.slice(separator + 1))
+    }
+  }
+  if (port === undefined) port = driver === 'postgres' ? 5432 : 3306
+  let schema = ''
+  try {
+    schema = decodeURIComponent((match[3] ?? '').trim())
+  } catch (error) {
+    void error
+    schema = (match[3] ?? '').trim()
+  }
+  const params = new URLSearchParams(match[4] ?? '')
+  let sslMode = String(params.get('sslmode') ?? '').trim().toLowerCase()
+  if (sslMode === '' && /^(true|1|yes)$/i.test(String(params.get('ssl') ?? '').trim())) sslMode = 'require'
+  const searchPath = String(params.get('currentSchema') ?? '').trim()
   if (host === '') return undefined
-  return { host, port, schema }
+  return {
+    driver,
+    host,
+    port,
+    schema,
+    user: urlUser,
+    password: urlPassword,
+    ...(sslMode === '' ? {} : { sslMode }),
+    ...(searchPath === '' ? {} : { searchPath }),
+  }
 }
 
 /** Placeholders whose last segment names nothing a user would recognise. */
@@ -226,7 +293,7 @@ const GENERIC_PLACEHOLDER_NAMES = new Set(['host', 'hostname', 'url', 'addr', 'a
  * their file, which is why this replaced the old fixed-namespace alias scan.
  */
 function hostAliasOf(template) {
-  const match = /^jdbc:mysql:\/\/([^/?#]+)\//i.exec(String(template ?? '').trim())
+  const match = /^(?:jdbc:|r2dbc:(?:pool:)?)?(?:mysql|postgres(?:ql)?):\/\/([^/?#]+)\//i.exec(String(template ?? '').trim())
   if (match === null) return undefined
   const authority = match[1].split(',')[0].trim().replace(/:\d+$/, '')
   const placeholder = /^\$\{([^}:]+)(?::[^}]*)?\}$/.exec(authority)
@@ -237,9 +304,9 @@ function hostAliasOf(template) {
   return alias
 }
 
-/** Build the connection object the MySQL layer expects. */
-function connectionOf({ host, port, user, password }) {
-  return { host, port, user, password }
+/** 构造网关需要的连接对象，保留引擎标识。 */
+function connectionOf({ host, port, user, password, driver }) {
+  return { host, port, user, password, ...(driver === undefined ? {} : { driver }) }
 }
 
 /**
@@ -426,11 +493,15 @@ export function discoverProject(root, options = {}) {
     // The environment is part of the identity: one RDS host carries several
     // tenants' schemas, and a `dev1` instance is not the `qa2` instance that
     // happens to share its hostname.
-    const ensureInstance = (host, port) => {
+    const ensureInstance = (host, port, driver) => {
       const id = `i:${stableId(candidate.env, host, String(port))}`
       const current = candidate.instances.get(id)
-      if (current !== undefined) return current
-      const created = { id, host, port, aliases: [], databases: [], label: `${host}:${port}` }
+      if (current !== undefined) {
+        // 同一主机端口只认一个引擎；重复的 MySQL 数据源保持原有行为。
+        if (current.driver === undefined) current.driver = driver ?? 'mysql'
+        return current
+      }
+      const created = { id, host, port, driver: driver ?? 'mysql', aliases: [], databases: [], label: `${host}:${port}` }
       candidate.instances.set(id, created)
       return created
     }
@@ -449,18 +520,23 @@ export function discoverProject(root, options = {}) {
           continue
         }
         if (target.schema === '') continue
-        const user = resolveTemplate(String(datasource.username ?? ''), context).trim()
-        const password = resolveTemplate(String(datasource.password ?? ''), context)
+        const user = resolveTemplate(String(datasource.username ?? ''), context).trim() || (target.user ?? '')
+        const password = resolveTemplate(String(datasource.password ?? ''), context) || (target.password ?? '')
         const database = {
           name: target.schema,
           user,
           password,
+          driver: target.driver,
+          ...(target.sslMode === undefined ? {} : { sslMode: target.sslMode }),
+          ...(target.searchPath === undefined ? {} : { searchPath: target.searchPath }),
           configured: true,
           source: file,
           alias: datasource.prefix,
           id: `d:${stableId(candidate.env, target.host, String(target.port), user, target.schema)}`,
         }
-        const instance = ensureInstance(target.host, target.port)
+        const instance = ensureInstance(target.host, target.port, target.driver)
+        if (target.sslMode !== undefined && instance.sslMode === undefined) instance.sslMode = target.sslMode
+        if (target.searchPath !== undefined && instance.searchPath === undefined) instance.searchPath = target.searchPath
         if (instance.databases.some((existing) => existing.name === database.name)) continue
         const alias = hostAliasOf(datasource.url)
         if (alias !== undefined && !instance.aliases.includes(alias)) instance.aliases.push(alias)
@@ -471,6 +547,7 @@ export function discoverProject(root, options = {}) {
         if (instance.user === undefined && user !== '') {
           instance.user = user
           instance.password = password
+          if (target.sslMode !== undefined) instance.sslMode = target.sslMode
         }
       }
     }
@@ -537,9 +614,12 @@ export function discoverProject(root, options = {}) {
 
   const environments = chosen.map((entry) => {
     const environment = entry.candidate
+    const drivers = new Set(entry.instances.map((instance) => instance.driver ?? 'mysql'))
+    const environmentDriver = drivers.size === 1 ? [...drivers][0] : 'mixed'
     return {
       env: environment.env,
       label: environment.env,
+      driver: environmentDriver,
       cacheServerMatch: environment.serverMatch,
       variableFiles: environment.variableFiles,
       sources: [...new Set(environment.sources)],
@@ -553,11 +633,15 @@ export function discoverProject(root, options = {}) {
           user: instance.user,
           password: instance.password,
           database: undefined,
+          driver: instance.driver ?? 'mysql',
+          ...(instance.sslMode === undefined ? {} : { sslMode: instance.sslMode }),
+          ...(instance.searchPath === undefined ? {} : { searchPath: instance.searchPath }),
         })
         return {
           id: instance.id,
           host: instance.host,
           port: instance.port,
+          driver: instance.driver ?? 'mysql',
           label: instance.label,
           aliases: instance.aliases,
           user: instance.user,
@@ -570,12 +654,16 @@ export function discoverProject(root, options = {}) {
               user: database.user === '' ? instance.user : database.user,
               password: database.password === '' ? instance.password : database.password,
               database: database.name,
+              driver: database.driver ?? instance.driver ?? 'mysql',
+              ...(database.sslMode === undefined ? {} : { sslMode: database.sslMode }),
+              ...(database.searchPath === undefined ? {} : { searchPath: database.searchPath }),
             })
             return {
               id: database.id,
               name: database.name,
               user: database.user,
               alias: database.alias,
+              driver: database.driver ?? instance.driver ?? 'mysql',
               configured: true,
             }
           }),
@@ -600,4 +688,4 @@ export function discoverProject(root, options = {}) {
   }
 }
 
-export { connectionOf, hostAliasOf, SYSTEM_SCHEMAS }
+export { connectionOf, hostAliasOf, MYSQL_SYSTEM_SCHEMAS, POSTGRES_SYSTEM_SCHEMAS, SYSTEM_SCHEMAS }

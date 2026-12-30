@@ -41,13 +41,13 @@ const AI_TEXT_EXTENSIONS = new Set([
 ])
 
 /** File names that usually carry connection settings, even without a signal match. */
-const AI_NAME_HINTS = /(application|bootstrap|datasource|database|db|mysql|jdbc|env|config|docker-compose|values|secret)/i
+const AI_NAME_HINTS = /(application|bootstrap|datasource|database|db|mysql|postgres|jdbc|env|config|docker-compose|values|secret)/i
 
 /** Names that are generated noise, not configuration. */
 const AI_SKIP_FILES = /^(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|composer\.lock|go\.sum)$/i
 
 /** A line that may carry an address, a credential or a reference to one. */
-const AI_SIGNAL = /(jdbc:[a-z]+:\/\/|mysql|datasource|data-source|\bhost\s*[:=]|\bport\s*[:=]|\bhostname\s*[:=]|\busername\s*[:=]|\bpassword\s*[:=]|\bpasswd\s*[:=]|\bDB_[A-Z0-9_]+\b|\bdatabase\s*[:=]|\bENC\()/i
+const AI_SIGNAL = /(jdbc:[a-z]+:\/\/|r2dbc:[a-z]+:\/\/|mysql|postgres|datasource|data-source|\bhost\s*[:=]|\bport\s*[:=]|\bhostname\s*[:=]|\busername\s*[:=]|\bpassword\s*[:=]|\bpasswd\s*[:=]|\bDB_[A-Z0-9_]+\b|\bdatabase\s*[:=]|\bENC\()/i
 
 /** Keys whose value must never reach the prompt. */
 const AI_SECRET_KEY = /(password|passwd|pwd|secret|token|api[-_]?key|private[-_]?key|access[-_]?key|credential)/i
@@ -187,17 +187,18 @@ function readEvidence(path, root, settings) {
 }
 
 /** The JSON contract the model must answer with. */
-const AI_SCHEMA = `{"candidates":[{"host":"10.0.0.1","port":3306,"database":"demo_order","user":"app_user","passwordFile":"deploy/db.yml","passwordKey":"demo_order.passwd","confidence":"high","evidence":["deploy/db.yml:12"]}],"notes":"why the other addresses were rejected"}`
+const AI_SCHEMA = `{"candidates":[{"driver":"mysql","host":"10.0.0.1","port":3306,"database":"demo_order","user":"app_user","passwordFile":"deploy/db.yml","passwordKey":"demo_order.passwd","confidence":"high","evidence":["deploy/db.yml:12"]}],"notes":"why the other addresses were rejected"}`
 
 /** The instruction half of the prompt; kept out of the evidence so files cannot rewrite it. */
 export function buildSystemPrompt() {
   return [
-    'You extract MySQL connection settings from a software repository.',
+    'You extract database connection settings (MySQL or PostgreSQL) from a software repository.',
     'You are given redacted evidence: file paths with numbered lines. Values of password-like keys are replaced by <redacted>; do not try to reconstruct them.',
     'Answer with ONE JSON object and nothing else, matching this shape:',
     AI_SCHEMA,
     'Rules:',
     '- Only report addresses that are literally supported by the evidence; never invent hosts, ports, databases or users.',
+    '- driver is "mysql" or "postgres"; infer it from the JDBC/R2DBC scheme (jdbc:mysql, jdbc:postgresql, r2dbc:postgresql) or the port/config evidence.',
     '- Resolve ${...} placeholders from the evidence when the value is shown there; if it is not, omit that candidate.',
     '- Never output a password value. Point at it with passwordFile (workspace-relative) plus passwordKey (dot path for YAML/JSON, literal key for .properties/.env).',
     '- user may be a literal string from the evidence; if it is itself a placeholder, use userFile + userKey instead.',
@@ -314,7 +315,8 @@ export function readCitedValue(root, file, key) {
 export function resolveCandidate(root, candidate) {
   const host = String(candidate?.host ?? '').trim()
   const database = String(candidate?.database ?? '').trim()
-  const port = Number(candidate?.port ?? 3306)
+  const driver = /^postgres/i.test(String(candidate?.driver ?? candidate?.engine ?? '')) ? 'postgres' : 'mysql'
+  const port = Number(candidate?.port ?? (driver === 'postgres' ? 5432 : 3306))
   if (host === '' || host.includes('${') || !/^[A-Za-z0-9._:[\]-]+$/.test(host)) return undefined
   if (database === '' || database.includes('${')) return undefined
   if (!Number.isInteger(port) || port < 1 || port > 65535) return undefined
@@ -323,6 +325,7 @@ export function resolveCandidate(root, candidate) {
   const password = readCitedValue(root, candidate?.passwordFile, candidate?.passwordKey)
   if (password === undefined) return undefined
   return {
+    driver,
     host,
     port,
     database,
@@ -349,6 +352,7 @@ export function buildEnvironment(root, accepted, env = 'ai') {
         id: instanceId,
         host: candidate.host,
         port: candidate.port,
+        driver: candidate.driver ?? 'mysql',
         label: `${candidate.host}:${candidate.port}`,
         aliases: [candidate.host.split('.')[0]],
         databases: [],
@@ -362,6 +366,7 @@ export function buildEnvironment(root, accepted, env = 'ai') {
         user: candidate.user,
         password: candidate.password,
         database: undefined,
+        driver: candidate.driver ?? 'mysql',
       })
     }
     if (instance.databases.some((entry) => entry.name === candidate.database)) continue
@@ -374,6 +379,7 @@ export function buildEnvironment(root, accepted, env = 'ai') {
       source: candidate.source,
       alias: candidate.source,
       id: databaseId,
+      driver: candidate.driver ?? 'mysql',
       ai: true,
       confidence: candidate.confidence,
       evidence: candidate.evidence,
@@ -386,14 +392,17 @@ export function buildEnvironment(root, accepted, env = 'ai') {
       user: candidate.user,
       password: candidate.password,
       database: candidate.database,
+      driver: candidate.driver ?? 'mysql',
     })
   }
   const list = [...instances.values()]
+  const drivers = new Set(list.map((instance) => instance.driver ?? 'mysql'))
   return {
     targets,
     environment: {
       env,
       label: 'AI',
+      driver: drivers.size === 1 ? [...drivers][0] : 'mixed',
       cacheServerMatch: false,
       variableFiles: [...new Set(accepted.map((candidate) => candidate.source).filter((source) => source !== ''))],
       sources: [...new Set(accepted.map((candidate) => candidate.source).filter((source) => source !== ''))],
@@ -436,7 +445,7 @@ function optimizeLanguage(locale) {
 
 /** The optimizer's system prompt: JSON only, so the answer is a statement not prose. */
 const OPTIMIZE_SYSTEM_PROMPT = [
-  'You are a senior MySQL 8.0 query optimizer working inside a read-only database tool.',
+  'You are a senior SQL query optimizer working inside a read-only database tool.',
   'Rewrite the given SQL for better performance while keeping its result exactly the same.',
   'Prefer index-friendly predicates, sargable filters, avoiding SELECT *, removing redundant',
   'subqueries and unnecessary ORDER BY, and stable LIMIT/OFFSET paging. Do not invent tables,',
@@ -553,6 +562,7 @@ export class AiDiscovery {
       throw error
     }
     const database = String(payload.database ?? '').trim().slice(0, 128)
+    const dialect = /^postgres/i.test(String(payload.driver ?? '')) ? 'PostgreSQL' : 'MySQL'
     // The UI knows the system language; the model writes the explanation in it.
     const locale = String(payload.locale ?? '').trim().slice(0, 40)
     const startedAt = Date.now()
@@ -562,7 +572,7 @@ export class AiDiscovery {
       system: locale === '' ? OPTIMIZE_SYSTEM_PROMPT : `${OPTIMIZE_SYSTEM_PROMPT} Write the "notes" value in ${optimizeLanguage(locale)} (locale "${locale}").`,
       messages: [{
         role: 'user',
-        content: [{ type: 'text', text: `${database === '' ? '' : `Database: ${database}\n`}SQL:\n${sql}` }],
+        content: [{ type: 'text', text: `Dialect: ${dialect}\n${database === '' ? '' : `Database: ${database}\n`}SQL:\n${sql}` }],
       }],
       temperature: 0.1,
       maxTokens: 2000,
@@ -664,7 +674,7 @@ export class AiDiscovery {
         warnings.push('ai-unvalidated:no-gateway')
         continue
       }
-      const id = `i:${stableId('ai-probe', candidate.host, String(candidate.port), candidate.user)}`
+      const id = `i:${stableId('ai-probe', candidate.host, String(candidate.port), candidate.user, candidate.driver ?? 'mysql')}`
       let ok = false
       try {
         this.gateway.addTargets(new Map([[id, {
@@ -675,6 +685,7 @@ export class AiDiscovery {
           user: candidate.user,
           password: candidate.password,
           database: undefined,
+          driver: candidate.driver ?? 'mysql',
         }]]))
         await this.gateway.ping(id)
         ok = true

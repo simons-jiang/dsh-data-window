@@ -72,7 +72,9 @@
 │  index.js  路由 + connection.requestRejection 围栏                  │
 │  rpc.js    DataController：action 分发 + 错误→HTTP                  │
 │  discovery.js  bootstrap.yml → nacos → 环境/实例/库 + targets(Map)  │
-│  mysql.js  DataGateway：连接池 + 只读校验 + 元数据/DDL              │
+│  mysql.js  DataGateway：连接池路由（MySQL / PostgreSQL）+ 元数据     │
+│  sql.js    按方言做只读校验、行数限制与总数改写                       │
+│  postgres.js PostgreSQL 连接池、只读会话、元数据与 DDL               │
 │  cache.js  每个工作区一份缓存（指纹 + 版本，0600）                  │
 └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -206,6 +208,15 @@ discover(root, {nacosHome, groups, envOrder}):
 | 4 会话只读 | `pool.on('connection')` | `SET SESSION TRANSACTION READ ONLY`，让 MySQL 自己拒绝写入 |
 
 第 4 层是真正的兜底，已在 dev1 实测：即使绕过前三层，`UPDATE` 也会返回 `ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION`。
+
+### 6.1 PostgreSQL 兼容的取舍
+
+- **引擎是目标上的一个字段**：`target.driver` 区分 `mysql` 与 `postgres`；旧缓存没有这个字段，按 MySQL 处理，所以已有发现缓存、手动连接和控制台快照不会失效。发现缓存的版本号仍然要一起 bump（v8），因为新配置要重新解析才会带上引擎。
+- **校验按方言做**：`sql.js` 的词法扫描区分 MySQL 的 `#` 注释/反引号/反斜杠转义与 PostgreSQL 的 `""` 标识符、美元引号、嵌套块注释；写关键字只看代码单元，字符串与引用标识符里的词不算数。PostgreSQL 额外拒绝 `EXPLAIN ANALYZE`（会真的执行）、`SELECT INTO` 与 `nextval` / 大对象 / advisory lock 等写入或加锁函数。
+- **只读兜底不只靠启动参数**：PostgreSQL 连接池的启动参数带 `-c default_transaction_read_only=on`，并用 `pg-pool` 的 `verify` 钩子在每个新连接交给调用方之前再 `SET` 一次（有些代理会丢掉 `options` 启动参数）。每条查询还包在显式 `BEGIN TRANSACTION READ ONLY` 中——会话默认可能被函数里的 `set_config` 改掉，但事务级只读由服务端强制（函数内写表会得到 `25006`）。工作台执行还会强制走扩展查询协议，即使词法拆分漏了一条语句，服务端也会拒绝一次解析多条。
+- **树里 PostgreSQL 的「库」是数据库，不是 schema**：表名一律输出为 `schema.table`，所以 `public` 以外的 schema 也不会因 `search_path` 不同而歧义；客户端生成表引用与 `UPDATE` 时按方言加双引号、且不再给 PostgreSQL 拼「库前缀」。
+- **DDL 由目录拼出来**：PostgreSQL 没有 `SHOW CREATE TABLE`，`showCreate` 用 `pg_attribute` / `pg_constraint` / `pg_index` / 注释目录生成 `CREATE TABLE` 或 `CREATE [MATERIALIZED] VIEW`，并附上非约束索引与注释。
+- **配置发现只多认 URL 前缀**：`jdbc:postgresql://`、`jdbc:postgres://`、`r2dbc:postgresql://` 与裸 `postgresql://` URI 都归到 `driver: postgres`；`sslmode` / `ssl=true` 写进目标，连接池按 `require` / `verify-ca` / `verify-full` 设置 TLS；`currentSchema` 通过连接池 `verify` 钩子设置 `search_path`。
 
 配套的还有 `SET SESSION max_execution_time`（默认 60s）与 `LIMIT n+1` 取行——多取一行才知道"到底有没有被截断"，正好 `n` 行时误报截断比多取一行更糟。
 
@@ -381,7 +392,7 @@ Host 返回的是机器码（`write-keyword`、`read-only-violation`）。用户
 2. **`inject` 不声明就不能读**。`ctx.locale` / `ctx.slots` 写进 `inject`；`layout`、`uiWorkspace` 这种可选服务用 `ctx.inject([...], scoped => …)` 存引用，否则运行时直接抛 `cannot get property "x" without inject`（而且会被 try/catch 吞成一行日志，表现为"按钮没反应"）。
 3. **`conversation.header.leading` 是 single 槽位且已被 `dsh-ide-window` 占用**。往里注册会顶掉别人，所以这个插件只占 `sidebar.footer.action`（list，有 `wide` 属性）和 `main`（keyed）。
 4. **Host 路由要自己围栏**：`ctx.get('connection').requestRejection(request)` 判一次，否则等于给局域网开了个查库接口。
-5. **link 安装的依赖从包目录解析**，所以 `mysql2` 必须 `npm install` 在本目录，不能只靠 profile 的 node_modules。
+5. **link 安装的依赖从包目录解析**，所以 `mysql2`、`pg` 等运行时依赖必须 `npm install` 在本目录，不能只靠 profile 的 node_modules。
 6. **已安装的包再装同版本会被拒**（`already-installed`），换代码要 `remove_bundle` → `install_bundle`。
 7. **界面渲染无法自验**：agent 侧浏览器打不开运行中的页面（401 / 需要启动令牌，规则也不允许去找令牌）。所以 UI 改动只能静态自证 + 交给人工确认。
 8. **`sidebar.footer.action` 的按钮不能自带填充底色**。DSH 把"当前面板"的高亮画在自己的导航行上，页脚的占位只负责 hover chrome；这里原来复用了面板工具栏的 `.dw-btn`（浅色主题下就是一枚白底描边的胶囊），看起来永远是选中态。页脚改用透明的 `.dw-foot-btn`，只有数据窗口确实是当前面板时（读 `layout.panelInfo`）才加 `.on`。
