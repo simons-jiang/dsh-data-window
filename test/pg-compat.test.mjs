@@ -11,6 +11,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { datasourceEntries, discoverProject, parseJdbcUrl } from '../src/host/discovery.js'
 import { manualEnvironments, manualInstanceId, normalizeManualEntry } from '../src/host/manual.js'
+import { DataGateway } from '../src/host/mysql.js'
+import { clearColumnMetadata as clearPostgresColumnMetadata } from '../src/host/postgres.js'
 import {
   assertReadOnly,
   buildCountStatement,
@@ -201,4 +203,90 @@ test('客户端按方言生成表引用与 UPDATE', () => {
   assert.equal(lexed.some((token) => token.type === 'comment'), false)
   assert.equal(lexed.some((token) => token.value === '$$x;y$$'), true)
   assert.equal(dwFormatSql('SELECT $$hello   world$$', 'postgres'), 'SELECT $$hello   world$$')
+})
+
+test('MySQL 查询列元数据第二次命中缓存仍返回字段备注', async () => {
+  const gateway = new DataGateway({})
+  let calls = 0
+  const rows = [
+    ['bw_order', 'after_sale_order', 'after_sale_id', 'bigint', '售后单ID'],
+    ['bw_order', 'after_sale_order', 'after_sale_no', 'varchar(64)', '售后单号'],
+  ]
+  gateway.targetOf = () => ({ driver: 'mysql' })
+  gateway.run = async () => {
+    calls += 1
+    return { rows, rowCount: rows.length, elapsedMs: 1 }
+  }
+  const fields = [
+    { db: 'bw_order', orgTable: 'after_sale_order', orgName: 'after_sale_id' },
+    { db: 'bw_order', orgTable: 'after_sale_order', orgName: 'after_sale_no' },
+  ]
+  const first = await gateway.describeColumns('d:test', fields)
+  const second = await gateway.describeColumns('d:test', fields)
+  assert.deepEqual(first.get(0), { type: 'bigint', comment: '售后单ID' })
+  assert.deepEqual(second.get(1), { type: 'varchar(64)', comment: '售后单号' })
+  assert.equal(calls, 1)
+})
+
+test('刷新结构按表、库和实例清理 MySQL 列元数据缓存', async () => {
+  const gateway = new DataGateway({})
+  let calls = 0
+  const rows = [
+    ['shop', 'orders', 'id', 'bigint', '订单ID'],
+    ['shop', 'items', 'id', 'bigint', '明细ID'],
+    ['other', 'orders', 'id', 'bigint', '其它订单ID'],
+  ]
+  gateway.targetOf = (id) => {
+    if (id === 'i:host-a') return { driver: 'mysql', host: 'db-a', port: 3306 }
+    if (id === 'i:host-b') return { driver: 'mysql', host: 'db-b', port: 3306 }
+    if (id === 'd:host-b') return { driver: 'mysql', host: 'db-b', port: 3306, database: 'shop' }
+    return { driver: 'mysql', host: 'db-a', port: 3306, database: 'shop' }
+  }
+  gateway.run = async () => {
+    calls += 1
+    return { rows, rowCount: rows.length, elapsedMs: 1 }
+  }
+  const fields = [
+    { db: 'shop', orgTable: 'orders', orgName: 'id' },
+    { db: 'shop', orgTable: 'items', orgName: 'id' },
+    { db: 'other', orgTable: 'orders', orgName: 'id' },
+  ]
+  await gateway.describeColumns('d:host-a', fields)
+  await gateway.describeColumns('d:host-b', fields)
+  assert.equal(gateway.declaredTypes.size, 6)
+  // 刷新表只清所在实例、所在库的那张表；另一个实例的同名表保留。
+  assert.equal(await gateway.clearColumnMetadata('d:host-a', 'orders'), 1)
+  assert.equal(gateway.declaredTypes.size, 5)
+  // 刷新库清掉该库的全部表。
+  assert.equal(await gateway.clearColumnMetadata('d:host-a', ''), 1)
+  assert.equal(gateway.declaredTypes.size, 4)
+  // 清除后的下一次查询重新查 information_schema；另一个实例仍命中缓存。
+  const before = calls
+  await gateway.describeColumns('d:host-a', fields)
+  assert.equal(calls, before + 1)
+  await gateway.describeColumns('d:host-b', fields)
+  assert.equal(calls, before + 1)
+  // 刷新实例清掉该实例上的全部库，不影响另一个实例。
+  assert.equal(await gateway.clearColumnMetadata('i:host-a', ''), 3)
+  assert.equal(gateway.declaredTypes.size, 3)
+  assert.equal(await gateway.clearColumnMetadata('d:host-b', ''), 2)
+  assert.equal(gateway.declaredTypes.size, 1)
+  assert.equal(await gateway.clearColumnMetadata('i:host-b', ''), 1)
+  assert.equal(gateway.declaredTypes.size, 0)
+})
+
+test('PostgreSQL 按连接与库清理列元数据缓存', async () => {
+  const cache = new Map([
+    ['pg-a:5432:shop:101', { at: 1, columns: new Map() }],
+    ['pg-a:5432:shop:102', { at: 1, columns: new Map() }],
+    ['pg-a:5432:other:101', { at: 1, columns: new Map() }],
+    ['pg-b:5432:shop:101', { at: 1, columns: new Map() }],
+  ])
+  const gateway = { pgColumnCache: cache }
+  const removed = await clearPostgresColumnMetadata(gateway, { host: 'pg-a', port: 5432, database: 'shop' }, '')
+  assert.equal(removed, 2)
+  assert.deepEqual([...cache.keys()], ['pg-a:5432:other:101', 'pg-b:5432:shop:101'])
+  const all = await clearPostgresColumnMetadata(gateway, { host: 'pg-a', port: 5432 }, '')
+  assert.equal(all, 1)
+  assert.deepEqual([...cache.keys()], ['pg-b:5432:shop:101'])
 })

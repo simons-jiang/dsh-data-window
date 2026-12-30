@@ -30,6 +30,7 @@ import {
   withRowLimit,
 } from './sql.js'
 import {
+  clearColumnMetadata as clearPostgresColumnMetadata,
   createPostgresPool,
   describeColumns as describePostgresColumns,
   postgresHasTable,
@@ -57,6 +58,9 @@ export {
   withRowLimit,
 }
 
+/** 查询结果列的类型与备注按表缓存 5 分钟，与 PostgreSQL 通道保持一致。 */
+const DECLARED_TYPE_TTL_MS = 5 * 60 * 1000
+
 /** Normalize one driver row into a plain array of cells. */
 function rowValues(row, columns) {
   if (Array.isArray(row)) return row.map((value) => cellValue(value, 'mysql'))
@@ -71,6 +75,12 @@ function poolKey(target) {
 /** The engine of one target; cached targets from older versions default to MySQL. */
 function driverOf(target) {
   return normalizeDriver(target?.driver)
+}
+
+/** 按实例与库限定列元数据缓存键，不同环境的同名表互不影响。 */
+function declaredCachePrefix(target, schema = '') {
+  const base = `${String(target?.host ?? '')}\u0000${String(target?.port ?? '')}\u0000`
+  return schema === '' ? base : `${base}${schema}\u0000`
 }
 
 export class DataGateway {
@@ -293,7 +303,7 @@ export class DataGateway {
       const column = String(field?.orgName ?? '')
       if (schema === '' || table === '' || column === '') return
       if (SYSTEM_SCHEMAS.has(schema.toLowerCase())) return
-      wanted.push({ index, key: `${schema}\u0000${table}`, schema, table, column })
+      wanted.push({ index, key: `${declaredCachePrefix(target, schema)}${table}`, schema, table, column })
     })
     if (wanted.length === 0) return new Map()
     const now = Date.now()
@@ -317,10 +327,10 @@ export class DataGateway {
       )
       const fresh = new Map()
       stale.forEach(({ schema, table }) => {
-        fresh.set(`${schema}\u0000${table}`, { at: now, columns: new Map() })
+        fresh.set(`${declaredCachePrefix(target, schema)}${table}`, { at: now, columns: new Map() })
       })
       result.rows.forEach((row) => {
-        const entry = fresh.get(`${String(row[0] ?? '')}\u0000${String(row[1] ?? '')}`)
+        const entry = fresh.get(`${declaredCachePrefix(target, String(row[0] ?? ''))}${String(row[1] ?? '')}`)
         if (entry === undefined) return
         entry.columns.set(String(row[2] ?? ''), { type: String(row[3] ?? ''), comment: String(row[4] ?? '') })
       })
@@ -338,6 +348,31 @@ export class DataGateway {
       described.set(index, declared)
     })
     return described
+  }
+
+  /**
+   * 丢弃指定实例、库或表的字段类型与备注缓存，返回清掉的表数量。
+   *
+   * 刷新结构时调用：表只清自己，库清掉入库的全部表，实例清掉该实例上的全部库。
+   * 下一次查询会重新读取 information_schema，不必等待 5 分钟 TTL。
+   */
+  async clearColumnMetadata(id, table = '') {
+    const target = this.targetOf(id)
+    if (driverOf(target) === 'postgres') return clearPostgresColumnMetadata(this, target, table)
+    const schema = typeof target.database === 'string' ? target.database : ''
+    const name = String(table ?? '').trim()
+    if (name !== '') {
+      if (schema === '') return 0
+      return this.declaredTypes.delete(`${declaredCachePrefix(target, schema)}${name}`) ? 1 : 0
+    }
+    const prefix = declaredCachePrefix(target, schema)
+    let removed = 0
+    for (const key of [...this.declaredTypes.keys()]) {
+      if (!key.startsWith(prefix)) continue
+      this.declaredTypes.delete(key)
+      removed += 1
+    }
+    return removed
   }
 
   /**

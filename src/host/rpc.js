@@ -128,6 +128,14 @@ export class DataController {
     return { root, table, schema, candidates }
   }
 
+  /** 刷新结构时清掉字段类型与备注缓存；Yearning 通道不经过这层缓存。 */
+  async clearColumnMetadata(payload = {}) {
+    const id = String(payload.id ?? '')
+    if (DataController.parseYearningId(id) !== null || id.startsWith('yi:')) return { cleared: 0 }
+    const table = typeof payload.table === 'string' ? payload.table.trim() : ''
+    return { cleared: await this.gateway.clearColumnMetadata(id, table) }
+  }
+
   /** Re-read the workspace configuration, or serve it from the cache. */
   async discover(payload = {}) {
     const root = typeof payload.root === 'string' ? payload.root.trim() : ''
@@ -769,6 +777,8 @@ export class DataController {
         return DataController.parseYearningId(payload.id) === null
           ? this.gateway.listColumns(payload.id, payload.table)
           : this.rethrowYearning(() => this.yearlyColumns(payload.id, payload.table))
+      case 'clearColumnMetadata':
+        return this.clearColumnMetadata(payload)
       case 'schema':
         return DataController.parseYearningId(payload.id) === null
           ? this.gateway.schemaMap(payload.id)

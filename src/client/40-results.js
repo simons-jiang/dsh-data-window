@@ -141,77 +141,122 @@ function dwCell(value) {
 }
 
 
-/** The grid, memoized on the rows it is given. */
+/**
+ * The grid, memoized on the rows it is given.
+ *
+ * `transposed` only changes how the cells are laid out: each cell still calls back
+ * with its original row and column, so selection, editing, update copying and the
+ * context menu stay attached to the source result.
+ */
 const DwGrid = React.memo(function DwGrid({
-  columns, rows, tr, edits, editing, selected, skipBlur, onSelect, onCellDoubleClick, onEditCommit, onEditCancel, onCellMenu,
+  columns, rows, tr, edits, editing, selected, skipBlur, transposed, onSelect, onCellDoubleClick, onEditCommit, onEditCancel, onCellMenu,
 }) {
   const [tip, setTip] = useState(null)
-  const head = h('thead', { key: 'head' }, h('tr', { key: 'row' }, [
-    h('th', { key: '#', className: 'dw-rownum' }, '#'),
-    ...columns.map((column, index) => {
-      const type = dwColumnTypeLabel(column)
-      return h('th', {
-        key: `${column.name}-${index}`,
-        onMouseEnter: (event) => {
-          const point = dwHeaderTipPoint(event.currentTarget)
-          setTip(point === null ? null : { column, left: point.left, top: point.top })
-        },
-        onMouseLeave: () => setTip(null),
-      }, [
-        h('span', { key: 'n' }, column.name),
-        type !== '' ? h('span', { key: 't', className: 'dw-th-type' }, type) : null,
-      ])
-    }),
-  ]))
-  const body = h('tbody', { key: 'body' }, rows.map((row, rowIndex) => h('tr', { key: rowIndex }, [
-    h('td', { key: '#', className: 'dw-rownum' }, String(rowIndex + 1)),
-    ...row.map((cell, cellIndex) => {
-      const column = columns[cellIndex] ?? { name: String(cellIndex) }
-      const rowEdits = edits === undefined ? undefined : edits[rowIndex]
-      const edited = rowEdits !== undefined && Object.prototype.hasOwnProperty.call(rowEdits, column.name)
-      const value = edited ? rowEdits[column.name] : cell
-      const isEditing = editing !== null && editing.row === rowIndex && editing.index === cellIndex
-      const isSelected = selected !== null && selected.row === rowIndex && selected.index === cellIndex
-      const props = {
-        key: cellIndex,
-        className: [edited ? 'dw-cell-edited' : '', isSelected ? 'dw-cell-selected' : ''].filter(Boolean).join(' ') || undefined,
-        style: dwIsNumericColumn(column) ? { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } : undefined,
-        onClick: () => onSelect(rowIndex, cellIndex),
-        onDoubleClick: () => onCellDoubleClick(rowIndex, cellIndex),
-        onContextMenu: (event) => {
+  const bodyRef = useRef(null)
+  const swapped = transposed === true
+
+  useEffect(() => {
+    // 转置后横竖两条滚动轴交换了含义，回到左上角，避免沿用旧方向的大偏移落在结果中间。
+    const node = bodyRef.current
+    if (node === null || node === undefined) return
+    node.scrollTop = 0
+    node.scrollLeft = 0
+  }, [swapped])
+
+  const showTip = (column, event) => {
+    const point = dwHeaderTipPoint(event.currentTarget)
+    setTip(point === null ? null : { column, left: point.left, top: point.top })
+  }
+
+  /** One cell, addressed by its original coordinates in both layouts. */
+  const renderCell = (rowIndex, cellIndex, column, cell, key) => {
+    const rowEdits = edits === undefined ? undefined : edits[rowIndex]
+    const edited = rowEdits !== undefined && Object.prototype.hasOwnProperty.call(rowEdits, column.name)
+    const value = edited ? rowEdits[column.name] : cell
+    const isEditing = editing !== null && editing.row === rowIndex && editing.index === cellIndex
+    const isSelected = selected !== null && selected.row === rowIndex && selected.index === cellIndex
+    const props = {
+      key,
+      className: [edited ? 'dw-cell-edited' : '', isSelected ? 'dw-cell-selected' : ''].filter(Boolean).join(' ') || undefined,
+      // 转置后每个单元格沿原行方向横向铺开，全部靠左更便于从字段名向下阅读；普通视图仍按列类型对齐。
+      style: swapped !== true && dwIsNumericColumn(column) ? { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } : undefined,
+      onClick: () => onSelect(rowIndex, cellIndex),
+      onDoubleClick: () => onCellDoubleClick(rowIndex, cellIndex),
+      onContextMenu: (event) => {
+        event.preventDefault()
+        onCellMenu(event, rowIndex, cellIndex)
+      },
+    }
+    if (isEditing) {
+      props.contentEditable = true
+      props.suppressContentEditableWarning = true
+      props['data-dw-edit'] = '1'
+      props.title = tr('editingCellHint')
+      props.onBlur = (event) => onEditCommit(rowIndex, cellIndex, column.name, event.currentTarget.textContent)
+      props.onKeyDown = (event) => {
+        // Committing an IME candidate with Enter must not blur the editor: the
+        // cell is still being typed, and blur would write the pre-commit value.
+        if (dwImeComposing(event)) return
+        if (event.key === 'Enter') {
           event.preventDefault()
-          onCellMenu(event, rowIndex, cellIndex)
-        },
-      }
-      if (isEditing) {
-        props.contentEditable = true
-        props.suppressContentEditableWarning = true
-        props['data-dw-edit'] = '1'
-        props.title = tr('editingCellHint')
-        props.onBlur = (event) => onEditCommit(rowIndex, cellIndex, column.name, event.currentTarget.textContent)
-        props.onKeyDown = (event) => {
-          // Committing an IME candidate with Enter must not blur the editor: the
-          // cell is still being typed, and blur would write the pre-commit value.
-          if (dwImeComposing(event)) return
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            event.currentTarget.blur()
-            return
-          }
-          if (event.key !== 'Escape') return
-          event.preventDefault()
-          skipBlur.current = true
           event.currentTarget.blur()
+          return
         }
-        return h('td', props, value === null || value === undefined ? 'NULL' : String(value))
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        skipBlur.current = true
+        event.currentTarget.blur()
       }
-      props.title = value === null || value === undefined ? 'NULL' : String(value).slice(0, 400)
-      return h('td', props, h('span', { key: 'v', className: 'dw-cell-text' }, dwCell(value)))
-    }),
-  ])))
-  void tr
-  return h('div', { className: 'dw-result-body' }, [
-    h('table', { key: 'grid', className: 'dw-grid' }, [head, body]),
+      return h('td', props, value === null || value === undefined ? 'NULL' : String(value))
+    }
+    props.title = value === null || value === undefined ? 'NULL' : String(value).slice(0, 400)
+    return h('td', props, h('span', { key: 'v', className: 'dw-cell-text' }, dwCell(value)))
+  }
+
+  const head = swapped === true
+    ? h('thead', { key: 'head' }, h('tr', { key: 'row' }, [
+      h('th', { key: '#', className: 'dw-rownum' }, '#'),
+      ...rows.map((row, rowIndex) => h('th', { key: `r-${rowIndex}`, className: 'dw-transpose-col' }, String(rowIndex + 1))),
+    ]))
+    : h('thead', { key: 'head' }, h('tr', { key: 'row' }, [
+      h('th', { key: '#', className: 'dw-rownum' }, '#'),
+      ...columns.map((column, index) => {
+        const type = dwColumnTypeLabel(column)
+        return h('th', {
+          key: `${column.name}-${index}`,
+          onMouseEnter: (event) => showTip(column, event),
+          onMouseLeave: () => setTip(null),
+        }, [
+          h('span', { key: 'n' }, column.name),
+          type !== '' ? h('span', { key: 't', className: 'dw-th-type' }, type) : null,
+        ])
+      }),
+    ]))
+  const body = h('tbody', { key: 'body' }, swapped === true
+    ? columns.map((column, columnIndex) => {
+      const type = dwColumnTypeLabel(column)
+      return h('tr', { key: `${column.name}-${columnIndex}` }, [
+        h('td', {
+          key: '#',
+          className: 'dw-rownum dw-transpose-label',
+          onMouseEnter: (event) => showTip(column, event),
+          onMouseLeave: () => setTip(null),
+        }, [
+          h('span', { key: 'n' }, column.name),
+          type !== '' ? h('span', { key: 't', className: 'dw-th-type' }, type) : null,
+        ]),
+        ...rows.map((row, rowIndex) => renderCell(rowIndex, columnIndex, column, row[columnIndex], rowIndex)),
+      ])
+    })
+    : rows.map((row, rowIndex) => h('tr', { key: rowIndex }, [
+      h('td', { key: '#', className: 'dw-rownum' }, String(rowIndex + 1)),
+      ...row.map((cell, cellIndex) => {
+        const column = columns[cellIndex] ?? { name: String(cellIndex) }
+        return renderCell(rowIndex, cellIndex, column, cell, cellIndex)
+      }),
+    ])))
+  return h('div', { className: 'dw-result-body', ref: bodyRef }, [
+    h('table', { key: 'grid', className: swapped === true ? 'dw-grid dw-grid-transposed' : 'dw-grid' }, [head, body]),
     tip === null
       ? null
       : h(DwHeaderTip, {
@@ -232,9 +277,23 @@ function DwResults({ store, state, tab, tr }) {
   const [exportMenu, setExportMenu] = useState(null)
   const [selected, setSelected] = useState(null)
   const [notice, setNotice] = useState(null)
+  // 转置是每个结果标签自己的查看方式：切到别的标签再回来仍保持，重新执行也不会丢。
+  const [transposedTabs, setTransposedTabs] = useState(() => new Set())
   const skipBlur = useRef(false)
   const edits = tab.edits ?? {}
   const editCount = Object.values(edits).reduce((total, row) => total + Object.keys(row).length, 0)
+  const transposed = transposedTabs.has(tab.id)
+  const toggleTranspose = () => {
+    setEditing(null)
+    setCellMenu(null)
+    setExportMenu(null)
+    setTransposedTabs((current) => {
+      const next = new Set(current)
+      if (next.has(tab.id)) next.delete(tab.id)
+      else next.add(tab.id)
+      return next
+    })
+  }
   // Export what is on screen, edits included — it is the view the user is acting on.
   const exportRows = (result?.rows ?? []).map((row, rowIndex) => {
     const rowEdits = edits[rowIndex]
@@ -468,6 +527,17 @@ function DwResults({ store, state, tab, tr }) {
     h('span', { key: 'sp', className: 'dw-spacer' }),
     result !== undefined && (result.rows ?? []).length > 0
       ? h('button', {
+        key: 'transpose',
+        type: 'button',
+        className: 'dw-btn',
+        title: tr('transposeHint'),
+        'aria-label': tr('transpose'),
+        'aria-pressed': transposed,
+        onClick: toggleTranspose,
+      }, [h(DwIcon, { key: 'i', name: 'transpose', size: 11 }), h('span', { key: 't' }, tr('transpose'))])
+      : null,
+    result !== undefined && (result.rows ?? []).length > 0
+      ? h('button', {
         key: 'export',
         type: 'button',
         className: 'dw-btn',
@@ -520,6 +590,7 @@ function DwResults({ store, state, tab, tr }) {
       editing,
       selected,
       skipBlur,
+      transposed,
       onSelect: (row, index) => setSelected({ row, index }),
       // Double-click edits in place: the cell is already the right size for the
       // value a user came to change, and a dialog only put a click between the two.

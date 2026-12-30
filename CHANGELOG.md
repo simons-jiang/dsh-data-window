@@ -3,6 +3,30 @@
 > 从 0.2.2 起，每个版本同时提供中文与 English；更早的条目只有 English。
 > From 0.2.2 on, every release is written in Chinese and English; earlier entries are English only.
 
+## [0.2.8] — 2026-12-30
+
+### 中文
+
+#### 新增
+
+- **字段悬停即时显示备注**：资源树里的字段要等浏览器原生提示才看到备注，而且经常看不到；现在鼠标移入字段行就立即显示字段名、类型、约束和备注，没有备注时明确显示「暂无备注」。
+- **查询结果可转置查看**：字段很多时横向比对行值很费劲；结果工具栏新增「转置」按钮，原始第一行变成第一列、第二行变成第二列，原始字段名变成左侧行标题，再点一次恢复。转置后所有单元格统一左对齐，双击编辑、右键菜单与选中仍作用在原始单元格上。
+
+#### 修复
+
+- **结果表头悬停看不到字段备注**：同一张表第二次查询时，列元数据的类型与备注缓存会异常丢失；现在重复查询仍能显示备注，右键「刷新结构」会按表、数据库或连接清理对应缓存，下一次查询重新读取最新字段类型与备注。
+
+### English
+
+#### Added
+
+- **Column comments on hover, immediately**: field comments in the explorer previously waited for the browser's native tooltip and were often missing; hovering a field row now immediately shows the field name, type, constraints and comment, with an explicit “No comment” when there is none.
+- **Transposed query results**: comparing values across a wide result was tedious; the result toolbar now has a “Transpose” button that turns the first source row into the first column, the second row into the second column, and the source field names into the left-hand row labels, with a second click restoring the original view. Transposed cells are all left-aligned, and editing, the context menu and selection still act on the original cells.
+
+#### Fixed
+
+- **Column comments missing from result headers**: on a repeated query of the same table, the cached column types and comments were lost; repeated queries now keep the comments, and “Refresh structure” clears the relevant cache for a table, database or connection so the next query reads the latest types and comments.
+
 ## [0.2.7] — 2026-12-30
 
 ### 中文

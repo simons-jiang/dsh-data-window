@@ -94,6 +94,11 @@ function DwIcon({ name, size = 14, className }) {
         h('path', { key: 'b', d: 'M5 6.9 8 9.9l3-3' }),
         h('path', { key: 'c', d: 'M2.6 10.6v2.2h10.8v-2.2' }),
       ])
+    case 'transpose':
+      return h('svg', common, [
+        h('path', { key: 'a', d: 'M2.6 5.4h9.2M9.4 3l2.4 2.4-2.4 2.4' }),
+        h('path', { key: 'b', d: 'M13.4 10.6H4.2M6.6 8.2 4.2 10.6l2.4 2.4' }),
+      ])
     case 'copy':
       return h('svg', common, [
         h('rect', { key: 'a', x: 5.4, y: 5.4, width: 8, height: 8, rx: 1.4 }),

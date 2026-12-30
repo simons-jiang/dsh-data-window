@@ -34,6 +34,7 @@ window.__ModuleLoader__.load({
     "refreshDdl": "Re-read the create statement",
     "openData": "Open rows",
     "columns": "column{s}",
+    "columnNoComment": "No comment",
     "resultIdle": "Not run yet",
     "resultHint": "Press ⌘/Ctrl + Enter in the editor to run the statement",
     "noRows": "The statement returned no rows",
@@ -283,6 +284,8 @@ window.__ModuleLoader__.load({
     "copyEditsHint": "Copy the UPDATE statements of every edited row (copied, never executed)",
     "log.copiedUpdates": "{count} UPDATE statement(s) copied (not executed)",
     "export": "Export",
+    "transpose": "Transpose",
+    "transposeHint": "Transpose the result: swap rows and columns, click again to restore",
     "exportHint": "Export the {rows} rows on this page",
     "exportXlsx": "Excel workbook (.xlsx)",
     "exportCsv": "CSV file (.csv)",
@@ -297,6 +300,7 @@ window.__ModuleLoader__.load({
     "refreshStructure": "Refresh structure",
     "log.refreshingConnection": "Refreshing connection: {name}",
     "log.refreshedStructure": "Structure refreshed: {name}",
+    "log.clearMetadataFailed": "Could not clear the cached column types and comments: {message}",
     "editorUndo": "Undo",
     "editorRedo": "Redo",
     "editorCut": "Cut",
@@ -457,6 +461,7 @@ window.__ModuleLoader__.load({
     "refreshDdl": "重新读取建表语句",
     "openData": "查看数据",
     "columns": "字段",
+    "columnNoComment": "暂无备注",
     "resultIdle": "尚未执行",
     "resultHint": "在编辑器中按 ⌘/Ctrl + Enter 执行语句",
     "noRows": "语句没有返回数据",
@@ -706,6 +711,8 @@ window.__ModuleLoader__.load({
     "copyEditsHint": "复制所有已修改行的 UPDATE 语句（只复制，不执行）",
     "log.copiedUpdates": "已复制 {count} 条 UPDATE 语句（未执行）",
     "export": "导出",
+    "transpose": "转置",
+    "transposeHint": "转置结果：行列互换显示，再点一次恢复",
     "exportHint": "导出当前页 {rows} 行",
     "exportXlsx": "Excel 工作簿（.xlsx）",
     "exportCsv": "CSV 文件（.csv）",
@@ -720,6 +727,7 @@ window.__ModuleLoader__.load({
     "refreshStructure": "刷新结构",
     "log.refreshingConnection": "正在刷新连接：{name}",
     "log.refreshedStructure": "已刷新 {name} 的结构",
+    "log.clearMetadataFailed": "清除字段类型与备注缓存失败：{message}",
     "editorUndo": "撤销",
     "editorRedo": "重做",
     "editorCut": "剪切",
@@ -1010,6 +1018,13 @@ const DW_CSS = `
 .dw-btn.dw-btn-accent { color: var(--dsw-alias-label-primary-inverted, #fff); }
 .dw-btn-accent:hover { filter: brightness(1.08); background: var(--dsw-alias-brand-primary, #4b8bf5); }
 .dw-btn-icon { width: 26px; padding: 0; justify-content: center; border-radius: 8px; }
+/* 结果工具栏上处于开启状态的切换按钮（例如「转置」）。 */
+.dw-btn[aria-pressed="true"],
+.dw-btn[aria-pressed="true"]:hover {
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b8bf5) 55%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b8bf5) 20%, transparent);
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+}
 /*
  * The sidebar-foot action. DSH owns the selected-panel chrome and expects an
  * occupant to bring hover chrome only, so the rest state stays transparent —
@@ -1501,6 +1516,22 @@ const DW_CSS = `
   min-width: 46px;
 }
 .dw-grid thead th.dw-rownum { z-index: 3; }
+/* 转置视图：第一列是原结果列名，表头是原结果行号。 */
+.dw-grid .dw-transpose-label {
+  text-align: left;
+  min-width: 150px;
+  max-width: 320px;
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+  font-weight: 600;
+  font-variant-numeric: normal;
+}
+.dw-grid .dw-transpose-label .dw-th-type {
+  display: block;
+  color: var(--dsw-alias-label-secondary, #8b919d);
+  font-weight: 400;
+  font-size: 10px;
+}
+.dw-grid .dw-transpose-col { min-width: 56px; font-variant-numeric: tabular-nums; }
 
 .dw-empty {
   flex: 1 1 auto;
@@ -1884,6 +1915,9 @@ const DW_CSS = `
 .dw-tip-name { font-weight: 600; }
 .dw-tip-type { color: var(--dsw-alias-label-secondary, #8b919d); }
 .dw-tip-comment { margin-top: 3px; word-break: break-word; white-space: pre-wrap; }
+.dw-tip-comment-empty { color: var(--dsw-alias-label-secondary, #8b919d); }
+/* 靠近窗口底部时卡片挂在行上方，以行顶为底边向上展开。 */
+.dw-tip-above { transform: translateY(-100%); }
 
 /* A failure that must not be missed: above the dialog, readable for a few seconds. */
 .dw-toast {
@@ -2588,6 +2622,11 @@ function DwIcon({ name, size = 14, className }) {
         h('path', { key: 'a', d: 'M8 2.4v7.2' }),
         h('path', { key: 'b', d: 'M5 6.9 8 9.9l3-3' }),
         h('path', { key: 'c', d: 'M2.6 10.6v2.2h10.8v-2.2' }),
+      ])
+    case 'transpose':
+      return h('svg', common, [
+        h('path', { key: 'a', d: 'M2.6 5.4h9.2M9.4 3l2.4 2.4-2.4 2.4' }),
+        h('path', { key: 'b', d: 'M13.4 10.6H4.2M6.6 8.2 4.2 10.6l2.4 2.4' }),
       ])
     case 'copy':
       return h('svg', common, [
@@ -3780,6 +3819,15 @@ function dwCreateStore(translate) {
     }
   }
 
+  /** 清掉结果列类型/备注缓存；失败只记日志，不阻止树结构本身的刷新。 */
+  const forgetColumnMetadata = async (id, table = '') => {
+    try {
+      await call('clearColumnMetadata', { id, table })
+    } catch (error) {
+      pushLog('warn', t('log.clearMetadataFailed', { message: dwExplainFailure(t, error) }))
+    }
+  }
+
   // SQL is the user's work: the Host keeps one snapshot per workspace so switching
   // workspaces or restarting DSH does not throw the statement away. Writes are
   // debounced because they happen on every keystroke; results are never saved.
@@ -4312,12 +4360,15 @@ function dwCreateStore(translate) {
     async refreshNode(node) {
       if (node === null || node === undefined) return
       if (node.kind === 'instance') {
+        await forgetColumnMetadata(node.id)
         patch({ children: new Map(), loadState: new Map(), schemas: new Map() })
         pushLog('info', t('log.refreshingConnection', { name: node.label }))
         await store.loadDiscovery({ refresh: true })
         return
       }
       if (node.kind !== 'database' && node.kind !== 'table' && node.kind !== 'view') return
+      // 树展开的是实时元数据，结果表头却读 Host 缓存；刷新结构时两者一起重新读取。
+      await forgetColumnMetadata(node.dbId, node.kind === 'table' || node.kind === 'view' ? node.table : '')
       const children = new Map(state.children)
       children.delete(node.key)
       const loadState = new Map(state.loadState)
@@ -5096,6 +5147,66 @@ function dwNodeIconName(node) {
   }
 }
 
+/**
+ * 字段行悬停卡片的落点。
+ *
+ * 默认贴在行下方；下方空间不够时翻到行上方，并横向夹在窗口内，避免卡片跑出可见区域。
+ */
+function dwColumnTipPoint(element) {
+  if (element === null || element === undefined || typeof element.getBoundingClientRect !== 'function') return null
+  const rect = element.getBoundingClientRect()
+  const width = 320
+  const viewportWidth = Number(globalThis.innerWidth ?? 0)
+  const viewportHeight = Number(globalThis.innerHeight ?? 0)
+  const maxLeft = viewportWidth > width + 16 ? viewportWidth - width - 8 : 8
+  const below = rect.bottom + 6
+  const above = below > viewportHeight - 96
+  return {
+    left: Math.max(8, Math.min(rect.left, maxLeft)),
+    top: above ? rect.top - 6 : below,
+    above,
+  }
+}
+
+/**
+ * 字段行的悬停卡片。
+ *
+ * 原生 title 要等浏览器约一秒才弹出，而且不能换色；字段备注是理解字段名的关键，
+ * 所以字段行自己画一张卡片：鼠标移入立即出现，移出、滚动或行列表变化时收起。
+ */
+function DwColumnTip({ column, left, top, above, emptyText, onHide }) {
+  const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
+  const fonts = useSyncExternalStore(dwSubscribeCodeFonts, dwCodeFonts, dwCodeFonts)
+  const hideRef = useRef(onHide)
+  hideRef.current = onHide
+  useEffect(() => {
+    // 树本身会滚动：指针还停在原处时行已经换了位置，卡片必须跟着收起。
+    const doc = globalThis.document
+    if (doc === undefined) return undefined
+    const hide = () => hideRef.current?.()
+    doc.addEventListener('scroll', hide, true)
+    globalThis.addEventListener?.('resize', hide)
+    return () => {
+      doc.removeEventListener('scroll', hide, true)
+      globalThis.removeEventListener?.('resize', hide)
+    }
+  }, [])
+  const type = String(column?.type ?? '').trim()
+  const constraints = []
+  if (column?.key === 'PRI') constraints.push('PRIMARY KEY')
+  constraints.push(column?.nullable === false ? 'NOT NULL' : 'NULL')
+  const comment = String(column?.comment ?? '').trim()
+  return dwPortal(h('div', {
+    className: above === true ? 'dw-tip dw-tip-above' : 'dw-tip',
+    'data-dsh-theme': themeId === '' ? undefined : themeId,
+    style: { ...dwFontStyle(fonts), left: `${left}px`, top: `${top}px` },
+  }, [
+    h('div', { key: 'n', className: 'dw-tip-name' }, String(column?.name ?? '')),
+    h('div', { key: 't', className: 'dw-tip-type' }, [type, ...constraints].filter((part) => part !== '').join(' · ')),
+    h('div', { key: 'c', className: comment === '' ? 'dw-tip-comment dw-tip-comment-empty' : 'dw-tip-comment' }, comment === '' ? emptyText : comment),
+  ]))
+}
+
 function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
   // 节点文案是翻译出来的（「1 实例 · 1 库」），所以缓存的依赖里必须带语言：
   // 切语言后面板会重绘，但没有这一项时树还是上一门语言的文字。
@@ -5104,6 +5215,12 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
     () => dwVisibleRows(state, tr),
     [state.root, state.treeTab, state.environments, state.expanded, state.children, state.loadState, state.filter, state.favorites, state.favoritesError, localeId],
   )
+  const [tip, setTip] = useState(null)
+
+  // 过滤、折叠或刷新让行列表变化后，旧的悬停卡片不能还留在屏幕上。
+  useEffect(() => {
+    setTip(null)
+  }, [rows])
 
   // The editor can select a table the tree has scrolled away from (Cmd-click on a
   // name), so a selection always brings its row back into view. `nearest` leaves a
@@ -5193,7 +5310,7 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
     ]))
   }
 
-  return h('div', { className: 'dw-tree' }, rows.map((row) => {
+  const rowNodes = rows.map((row) => {
     const node = row.node
     const selected = state.selected === node.key
     const twisty = row.expandable === true
@@ -5211,6 +5328,7 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
       : h('span', { key: 'tw', className: 'dw-node-twisty dw-node-twisty-empty' })
 
     const detail = node.kind === 'retry' ? '' : node.detail
+    const isColumn = node.kind === 'column'
 
     return h('div', {
       key: node.key,
@@ -5221,15 +5339,17 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
         row.loadingError === true ? 'dw-node-error' : '',
       ].filter(Boolean).join(' '),
       style: { paddingLeft: 6 + row.depth * 13 },
-      title: node.kind === 'column'
-        ? [
-          node.label,
-          node.detail ?? '',
-          node.column?.nullable === false ? 'NOT NULL' : 'NULL',
-          node.column?.key === 'PRI' ? 'PRIMARY KEY' : '',
-          node.column?.comment ?? '',
-        ].filter((part) => part !== '').join('  ·  ')
+      // 字段行用即时卡片，不再挂原生 title，否则浏览器延迟弹出的提示会与卡片重复。
+      title: isColumn
+        ? undefined
         : `${node.title ?? `${node.label}${node.detail ? `  ${node.detail}` : ''}`}`,
+      onMouseEnter: isColumn
+        ? (event) => {
+          const point = dwColumnTipPoint(event.currentTarget)
+          setTip(point === null ? null : { column: node.column, left: point.left, top: point.top, above: point.above })
+        }
+        : undefined,
+      onMouseLeave: isColumn ? () => setTip(null) : undefined,
       onClick: () => activate(row),
       onDoubleClick: () => openRow(row),
       onContextMenu: (event) => {
@@ -5264,7 +5384,18 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
         }, h(DwIcon, { name: 'grid', size: 12 }))
         : null,
     ])
-  }))
+  })
+  return h('div', { className: 'dw-tree' }, tip === null
+    ? rowNodes
+    : rowNodes.concat(h(DwColumnTip, {
+      key: 'column-tip',
+      column: tip.column,
+      left: tip.left,
+      top: tip.top,
+      above: tip.above,
+      emptyText: tr('columnNoComment'),
+      onHide: () => setTip(null),
+    })))
 }
 
 
@@ -7582,77 +7713,122 @@ function dwCell(value) {
 }
 
 
-/** The grid, memoized on the rows it is given. */
+/**
+ * The grid, memoized on the rows it is given.
+ *
+ * `transposed` only changes how the cells are laid out: each cell still calls back
+ * with its original row and column, so selection, editing, update copying and the
+ * context menu stay attached to the source result.
+ */
 const DwGrid = React.memo(function DwGrid({
-  columns, rows, tr, edits, editing, selected, skipBlur, onSelect, onCellDoubleClick, onEditCommit, onEditCancel, onCellMenu,
+  columns, rows, tr, edits, editing, selected, skipBlur, transposed, onSelect, onCellDoubleClick, onEditCommit, onEditCancel, onCellMenu,
 }) {
   const [tip, setTip] = useState(null)
-  const head = h('thead', { key: 'head' }, h('tr', { key: 'row' }, [
-    h('th', { key: '#', className: 'dw-rownum' }, '#'),
-    ...columns.map((column, index) => {
-      const type = dwColumnTypeLabel(column)
-      return h('th', {
-        key: `${column.name}-${index}`,
-        onMouseEnter: (event) => {
-          const point = dwHeaderTipPoint(event.currentTarget)
-          setTip(point === null ? null : { column, left: point.left, top: point.top })
-        },
-        onMouseLeave: () => setTip(null),
-      }, [
-        h('span', { key: 'n' }, column.name),
-        type !== '' ? h('span', { key: 't', className: 'dw-th-type' }, type) : null,
-      ])
-    }),
-  ]))
-  const body = h('tbody', { key: 'body' }, rows.map((row, rowIndex) => h('tr', { key: rowIndex }, [
-    h('td', { key: '#', className: 'dw-rownum' }, String(rowIndex + 1)),
-    ...row.map((cell, cellIndex) => {
-      const column = columns[cellIndex] ?? { name: String(cellIndex) }
-      const rowEdits = edits === undefined ? undefined : edits[rowIndex]
-      const edited = rowEdits !== undefined && Object.prototype.hasOwnProperty.call(rowEdits, column.name)
-      const value = edited ? rowEdits[column.name] : cell
-      const isEditing = editing !== null && editing.row === rowIndex && editing.index === cellIndex
-      const isSelected = selected !== null && selected.row === rowIndex && selected.index === cellIndex
-      const props = {
-        key: cellIndex,
-        className: [edited ? 'dw-cell-edited' : '', isSelected ? 'dw-cell-selected' : ''].filter(Boolean).join(' ') || undefined,
-        style: dwIsNumericColumn(column) ? { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } : undefined,
-        onClick: () => onSelect(rowIndex, cellIndex),
-        onDoubleClick: () => onCellDoubleClick(rowIndex, cellIndex),
-        onContextMenu: (event) => {
+  const bodyRef = useRef(null)
+  const swapped = transposed === true
+
+  useEffect(() => {
+    // 转置后横竖两条滚动轴交换了含义，回到左上角，避免沿用旧方向的大偏移落在结果中间。
+    const node = bodyRef.current
+    if (node === null || node === undefined) return
+    node.scrollTop = 0
+    node.scrollLeft = 0
+  }, [swapped])
+
+  const showTip = (column, event) => {
+    const point = dwHeaderTipPoint(event.currentTarget)
+    setTip(point === null ? null : { column, left: point.left, top: point.top })
+  }
+
+  /** One cell, addressed by its original coordinates in both layouts. */
+  const renderCell = (rowIndex, cellIndex, column, cell, key) => {
+    const rowEdits = edits === undefined ? undefined : edits[rowIndex]
+    const edited = rowEdits !== undefined && Object.prototype.hasOwnProperty.call(rowEdits, column.name)
+    const value = edited ? rowEdits[column.name] : cell
+    const isEditing = editing !== null && editing.row === rowIndex && editing.index === cellIndex
+    const isSelected = selected !== null && selected.row === rowIndex && selected.index === cellIndex
+    const props = {
+      key,
+      className: [edited ? 'dw-cell-edited' : '', isSelected ? 'dw-cell-selected' : ''].filter(Boolean).join(' ') || undefined,
+      // 转置后每个单元格沿原行方向横向铺开，全部靠左更便于从字段名向下阅读；普通视图仍按列类型对齐。
+      style: swapped !== true && dwIsNumericColumn(column) ? { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } : undefined,
+      onClick: () => onSelect(rowIndex, cellIndex),
+      onDoubleClick: () => onCellDoubleClick(rowIndex, cellIndex),
+      onContextMenu: (event) => {
+        event.preventDefault()
+        onCellMenu(event, rowIndex, cellIndex)
+      },
+    }
+    if (isEditing) {
+      props.contentEditable = true
+      props.suppressContentEditableWarning = true
+      props['data-dw-edit'] = '1'
+      props.title = tr('editingCellHint')
+      props.onBlur = (event) => onEditCommit(rowIndex, cellIndex, column.name, event.currentTarget.textContent)
+      props.onKeyDown = (event) => {
+        // Committing an IME candidate with Enter must not blur the editor: the
+        // cell is still being typed, and blur would write the pre-commit value.
+        if (dwImeComposing(event)) return
+        if (event.key === 'Enter') {
           event.preventDefault()
-          onCellMenu(event, rowIndex, cellIndex)
-        },
-      }
-      if (isEditing) {
-        props.contentEditable = true
-        props.suppressContentEditableWarning = true
-        props['data-dw-edit'] = '1'
-        props.title = tr('editingCellHint')
-        props.onBlur = (event) => onEditCommit(rowIndex, cellIndex, column.name, event.currentTarget.textContent)
-        props.onKeyDown = (event) => {
-          // Committing an IME candidate with Enter must not blur the editor: the
-          // cell is still being typed, and blur would write the pre-commit value.
-          if (dwImeComposing(event)) return
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            event.currentTarget.blur()
-            return
-          }
-          if (event.key !== 'Escape') return
-          event.preventDefault()
-          skipBlur.current = true
           event.currentTarget.blur()
+          return
         }
-        return h('td', props, value === null || value === undefined ? 'NULL' : String(value))
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        skipBlur.current = true
+        event.currentTarget.blur()
       }
-      props.title = value === null || value === undefined ? 'NULL' : String(value).slice(0, 400)
-      return h('td', props, h('span', { key: 'v', className: 'dw-cell-text' }, dwCell(value)))
-    }),
-  ])))
-  void tr
-  return h('div', { className: 'dw-result-body' }, [
-    h('table', { key: 'grid', className: 'dw-grid' }, [head, body]),
+      return h('td', props, value === null || value === undefined ? 'NULL' : String(value))
+    }
+    props.title = value === null || value === undefined ? 'NULL' : String(value).slice(0, 400)
+    return h('td', props, h('span', { key: 'v', className: 'dw-cell-text' }, dwCell(value)))
+  }
+
+  const head = swapped === true
+    ? h('thead', { key: 'head' }, h('tr', { key: 'row' }, [
+      h('th', { key: '#', className: 'dw-rownum' }, '#'),
+      ...rows.map((row, rowIndex) => h('th', { key: `r-${rowIndex}`, className: 'dw-transpose-col' }, String(rowIndex + 1))),
+    ]))
+    : h('thead', { key: 'head' }, h('tr', { key: 'row' }, [
+      h('th', { key: '#', className: 'dw-rownum' }, '#'),
+      ...columns.map((column, index) => {
+        const type = dwColumnTypeLabel(column)
+        return h('th', {
+          key: `${column.name}-${index}`,
+          onMouseEnter: (event) => showTip(column, event),
+          onMouseLeave: () => setTip(null),
+        }, [
+          h('span', { key: 'n' }, column.name),
+          type !== '' ? h('span', { key: 't', className: 'dw-th-type' }, type) : null,
+        ])
+      }),
+    ]))
+  const body = h('tbody', { key: 'body' }, swapped === true
+    ? columns.map((column, columnIndex) => {
+      const type = dwColumnTypeLabel(column)
+      return h('tr', { key: `${column.name}-${columnIndex}` }, [
+        h('td', {
+          key: '#',
+          className: 'dw-rownum dw-transpose-label',
+          onMouseEnter: (event) => showTip(column, event),
+          onMouseLeave: () => setTip(null),
+        }, [
+          h('span', { key: 'n' }, column.name),
+          type !== '' ? h('span', { key: 't', className: 'dw-th-type' }, type) : null,
+        ]),
+        ...rows.map((row, rowIndex) => renderCell(rowIndex, columnIndex, column, row[columnIndex], rowIndex)),
+      ])
+    })
+    : rows.map((row, rowIndex) => h('tr', { key: rowIndex }, [
+      h('td', { key: '#', className: 'dw-rownum' }, String(rowIndex + 1)),
+      ...row.map((cell, cellIndex) => {
+        const column = columns[cellIndex] ?? { name: String(cellIndex) }
+        return renderCell(rowIndex, cellIndex, column, cell, cellIndex)
+      }),
+    ])))
+  return h('div', { className: 'dw-result-body', ref: bodyRef }, [
+    h('table', { key: 'grid', className: swapped === true ? 'dw-grid dw-grid-transposed' : 'dw-grid' }, [head, body]),
     tip === null
       ? null
       : h(DwHeaderTip, {
@@ -7673,9 +7849,23 @@ function DwResults({ store, state, tab, tr }) {
   const [exportMenu, setExportMenu] = useState(null)
   const [selected, setSelected] = useState(null)
   const [notice, setNotice] = useState(null)
+  // 转置是每个结果标签自己的查看方式：切到别的标签再回来仍保持，重新执行也不会丢。
+  const [transposedTabs, setTransposedTabs] = useState(() => new Set())
   const skipBlur = useRef(false)
   const edits = tab.edits ?? {}
   const editCount = Object.values(edits).reduce((total, row) => total + Object.keys(row).length, 0)
+  const transposed = transposedTabs.has(tab.id)
+  const toggleTranspose = () => {
+    setEditing(null)
+    setCellMenu(null)
+    setExportMenu(null)
+    setTransposedTabs((current) => {
+      const next = new Set(current)
+      if (next.has(tab.id)) next.delete(tab.id)
+      else next.add(tab.id)
+      return next
+    })
+  }
   // Export what is on screen, edits included — it is the view the user is acting on.
   const exportRows = (result?.rows ?? []).map((row, rowIndex) => {
     const rowEdits = edits[rowIndex]
@@ -7909,6 +8099,17 @@ function DwResults({ store, state, tab, tr }) {
     h('span', { key: 'sp', className: 'dw-spacer' }),
     result !== undefined && (result.rows ?? []).length > 0
       ? h('button', {
+        key: 'transpose',
+        type: 'button',
+        className: 'dw-btn',
+        title: tr('transposeHint'),
+        'aria-label': tr('transpose'),
+        'aria-pressed': transposed,
+        onClick: toggleTranspose,
+      }, [h(DwIcon, { key: 'i', name: 'transpose', size: 11 }), h('span', { key: 't' }, tr('transpose'))])
+      : null,
+    result !== undefined && (result.rows ?? []).length > 0
+      ? h('button', {
         key: 'export',
         type: 'button',
         className: 'dw-btn',
@@ -7961,6 +8162,7 @@ function DwResults({ store, state, tab, tr }) {
       editing,
       selected,
       skipBlur,
+      transposed,
       onSelect: (row, index) => setSelected({ row, index }),
       // Double-click edits in place: the cell is already the right size for the
       // value a user came to change, and a dialog only put a click between the two.

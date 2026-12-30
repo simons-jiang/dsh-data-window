@@ -178,6 +178,66 @@ function dwNodeIconName(node) {
   }
 }
 
+/**
+ * 字段行悬停卡片的落点。
+ *
+ * 默认贴在行下方；下方空间不够时翻到行上方，并横向夹在窗口内，避免卡片跑出可见区域。
+ */
+function dwColumnTipPoint(element) {
+  if (element === null || element === undefined || typeof element.getBoundingClientRect !== 'function') return null
+  const rect = element.getBoundingClientRect()
+  const width = 320
+  const viewportWidth = Number(globalThis.innerWidth ?? 0)
+  const viewportHeight = Number(globalThis.innerHeight ?? 0)
+  const maxLeft = viewportWidth > width + 16 ? viewportWidth - width - 8 : 8
+  const below = rect.bottom + 6
+  const above = below > viewportHeight - 96
+  return {
+    left: Math.max(8, Math.min(rect.left, maxLeft)),
+    top: above ? rect.top - 6 : below,
+    above,
+  }
+}
+
+/**
+ * 字段行的悬停卡片。
+ *
+ * 原生 title 要等浏览器约一秒才弹出，而且不能换色；字段备注是理解字段名的关键，
+ * 所以字段行自己画一张卡片：鼠标移入立即出现，移出、滚动或行列表变化时收起。
+ */
+function DwColumnTip({ column, left, top, above, emptyText, onHide }) {
+  const themeId = useSyncExternalStore(dwSubscribeTheme, dwSharedTheme, dwSharedTheme)
+  const fonts = useSyncExternalStore(dwSubscribeCodeFonts, dwCodeFonts, dwCodeFonts)
+  const hideRef = useRef(onHide)
+  hideRef.current = onHide
+  useEffect(() => {
+    // 树本身会滚动：指针还停在原处时行已经换了位置，卡片必须跟着收起。
+    const doc = globalThis.document
+    if (doc === undefined) return undefined
+    const hide = () => hideRef.current?.()
+    doc.addEventListener('scroll', hide, true)
+    globalThis.addEventListener?.('resize', hide)
+    return () => {
+      doc.removeEventListener('scroll', hide, true)
+      globalThis.removeEventListener?.('resize', hide)
+    }
+  }, [])
+  const type = String(column?.type ?? '').trim()
+  const constraints = []
+  if (column?.key === 'PRI') constraints.push('PRIMARY KEY')
+  constraints.push(column?.nullable === false ? 'NOT NULL' : 'NULL')
+  const comment = String(column?.comment ?? '').trim()
+  return dwPortal(h('div', {
+    className: above === true ? 'dw-tip dw-tip-above' : 'dw-tip',
+    'data-dsh-theme': themeId === '' ? undefined : themeId,
+    style: { ...dwFontStyle(fonts), left: `${left}px`, top: `${top}px` },
+  }, [
+    h('div', { key: 'n', className: 'dw-tip-name' }, String(column?.name ?? '')),
+    h('div', { key: 't', className: 'dw-tip-type' }, [type, ...constraints].filter((part) => part !== '').join(' · ')),
+    h('div', { key: 'c', className: comment === '' ? 'dw-tip-comment dw-tip-comment-empty' : 'dw-tip-comment' }, comment === '' ? emptyText : comment),
+  ]))
+}
+
 function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
   // 节点文案是翻译出来的（「1 实例 · 1 库」），所以缓存的依赖里必须带语言：
   // 切语言后面板会重绘，但没有这一项时树还是上一门语言的文字。
@@ -186,6 +246,12 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
     () => dwVisibleRows(state, tr),
     [state.root, state.treeTab, state.environments, state.expanded, state.children, state.loadState, state.filter, state.favorites, state.favoritesError, localeId],
   )
+  const [tip, setTip] = useState(null)
+
+  // 过滤、折叠或刷新让行列表变化后，旧的悬停卡片不能还留在屏幕上。
+  useEffect(() => {
+    setTip(null)
+  }, [rows])
 
   // The editor can select a table the tree has scrolled away from (Cmd-click on a
   // name), so a selection always brings its row back into view. `nearest` leaves a
@@ -275,7 +341,7 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
     ]))
   }
 
-  return h('div', { className: 'dw-tree' }, rows.map((row) => {
+  const rowNodes = rows.map((row) => {
     const node = row.node
     const selected = state.selected === node.key
     const twisty = row.expandable === true
@@ -293,6 +359,7 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
       : h('span', { key: 'tw', className: 'dw-node-twisty dw-node-twisty-empty' })
 
     const detail = node.kind === 'retry' ? '' : node.detail
+    const isColumn = node.kind === 'column'
 
     return h('div', {
       key: node.key,
@@ -303,15 +370,17 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
         row.loadingError === true ? 'dw-node-error' : '',
       ].filter(Boolean).join(' '),
       style: { paddingLeft: 6 + row.depth * 13 },
-      title: node.kind === 'column'
-        ? [
-          node.label,
-          node.detail ?? '',
-          node.column?.nullable === false ? 'NOT NULL' : 'NULL',
-          node.column?.key === 'PRI' ? 'PRIMARY KEY' : '',
-          node.column?.comment ?? '',
-        ].filter((part) => part !== '').join('  ·  ')
+      // 字段行用即时卡片，不再挂原生 title，否则浏览器延迟弹出的提示会与卡片重复。
+      title: isColumn
+        ? undefined
         : `${node.title ?? `${node.label}${node.detail ? `  ${node.detail}` : ''}`}`,
+      onMouseEnter: isColumn
+        ? (event) => {
+          const point = dwColumnTipPoint(event.currentTarget)
+          setTip(point === null ? null : { column: node.column, left: point.left, top: point.top, above: point.above })
+        }
+        : undefined,
+      onMouseLeave: isColumn ? () => setTip(null) : undefined,
       onClick: () => activate(row),
       onDoubleClick: () => openRow(row),
       onContextMenu: (event) => {
@@ -346,7 +415,18 @@ function DwTree({ store, state, tr, onContextMenu, onChooseDatabases }) {
         }, h(DwIcon, { name: 'grid', size: 12 }))
         : null,
     ])
-  }))
+  })
+  return h('div', { className: 'dw-tree' }, tip === null
+    ? rowNodes
+    : rowNodes.concat(h(DwColumnTip, {
+      key: 'column-tip',
+      column: tip.column,
+      left: tip.left,
+      top: tip.top,
+      above: tip.above,
+      emptyText: tr('columnNoComment'),
+      onHide: () => setTip(null),
+    })))
 }
 
 export { DwTree, dwVisibleRows, dwNodeIconName, dwBuildTree, dwPruneTree }

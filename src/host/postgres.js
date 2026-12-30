@@ -313,6 +313,41 @@ export async function describeColumns(gateway, id, target, fields) {
   return described
 }
 
+/**
+ * 丢弃 PostgreSQL 的字段类型与备注缓存，返回清掉的表数量。
+ *
+ * 不传表名时清掉整个库；目标没有指定库时清掉该实例上的全部库。
+ */
+export async function clearColumnMetadata(gateway, target, table = '') {
+  const cache = gateway.pgColumnCache
+  if (!(cache instanceof Map)) return 0
+  const database = typeof target.database === 'string' ? target.database : ''
+  const base = `${target.host}:${target.port}:`
+  const prefix = database === '' ? base : `${base}${database}:`
+  const name = String(table ?? '').trim()
+  if (name === '') {
+    let removed = 0
+    for (const key of [...cache.keys()]) {
+      if (!key.startsWith(prefix)) continue
+      cache.delete(key)
+      removed += 1
+    }
+    return removed
+  }
+  if (database === '') return 0
+  const regclass = regclassName(name)
+  if (regclass === undefined) return 0
+  let tableId = 0
+  try {
+    const result = await queryRows(gateway, target, 'SELECT to_regclass($1)::oid::int', [regclass])
+    tableId = Number(result.rows[0]?.[0] ?? 0)
+  } catch (error) {
+    return 0
+  }
+  if (!Number.isInteger(tableId) || tableId <= 0) return 0
+  return cache.delete(`${base}${database}:${tableId}`) ? 1 : 0
+}
+
 /** 列出一个实例上可连接的数据库（排除模板库）。 */
 export async function postgresListDatabases(gateway, id, target) {
   const result = await gateway.run(

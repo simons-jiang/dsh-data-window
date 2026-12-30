@@ -543,6 +543,15 @@ function dwCreateStore(translate) {
     }
   }
 
+  /** 清掉结果列类型/备注缓存；失败只记日志，不阻止树结构本身的刷新。 */
+  const forgetColumnMetadata = async (id, table = '') => {
+    try {
+      await call('clearColumnMetadata', { id, table })
+    } catch (error) {
+      pushLog('warn', t('log.clearMetadataFailed', { message: dwExplainFailure(t, error) }))
+    }
+  }
+
   // SQL is the user's work: the Host keeps one snapshot per workspace so switching
   // workspaces or restarting DSH does not throw the statement away. Writes are
   // debounced because they happen on every keystroke; results are never saved.
@@ -1075,12 +1084,15 @@ function dwCreateStore(translate) {
     async refreshNode(node) {
       if (node === null || node === undefined) return
       if (node.kind === 'instance') {
+        await forgetColumnMetadata(node.id)
         patch({ children: new Map(), loadState: new Map(), schemas: new Map() })
         pushLog('info', t('log.refreshingConnection', { name: node.label }))
         await store.loadDiscovery({ refresh: true })
         return
       }
       if (node.kind !== 'database' && node.kind !== 'table' && node.kind !== 'view') return
+      // 树展开的是实时元数据，结果表头却读 Host 缓存；刷新结构时两者一起重新读取。
+      await forgetColumnMetadata(node.dbId, node.kind === 'table' || node.kind === 'view' ? node.table : '')
       const children = new Map(state.children)
       children.delete(node.key)
       const loadState = new Map(state.loadState)

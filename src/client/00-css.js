@@ -152,6 +152,13 @@ const DW_CSS = `
 .dw-btn.dw-btn-accent { color: var(--dsw-alias-label-primary-inverted, #fff); }
 .dw-btn-accent:hover { filter: brightness(1.08); background: var(--dsw-alias-brand-primary, #4b8bf5); }
 .dw-btn-icon { width: 26px; padding: 0; justify-content: center; border-radius: 8px; }
+/* 结果工具栏上处于开启状态的切换按钮（例如「转置」）。 */
+.dw-btn[aria-pressed="true"],
+.dw-btn[aria-pressed="true"]:hover {
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b8bf5) 55%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b8bf5) 20%, transparent);
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+}
 /*
  * The sidebar-foot action. DSH owns the selected-panel chrome and expects an
  * occupant to bring hover chrome only, so the rest state stays transparent —
@@ -643,6 +650,22 @@ const DW_CSS = `
   min-width: 46px;
 }
 .dw-grid thead th.dw-rownum { z-index: 3; }
+/* 转置视图：第一列是原结果列名，表头是原结果行号。 */
+.dw-grid .dw-transpose-label {
+  text-align: left;
+  min-width: 150px;
+  max-width: 320px;
+  color: var(--dsw-alias-label-primary, #e6e8ec);
+  font-weight: 600;
+  font-variant-numeric: normal;
+}
+.dw-grid .dw-transpose-label .dw-th-type {
+  display: block;
+  color: var(--dsw-alias-label-secondary, #8b919d);
+  font-weight: 400;
+  font-size: 10px;
+}
+.dw-grid .dw-transpose-col { min-width: 56px; font-variant-numeric: tabular-nums; }
 
 .dw-empty {
   flex: 1 1 auto;
@@ -1026,6 +1049,9 @@ const DW_CSS = `
 .dw-tip-name { font-weight: 600; }
 .dw-tip-type { color: var(--dsw-alias-label-secondary, #8b919d); }
 .dw-tip-comment { margin-top: 3px; word-break: break-word; white-space: pre-wrap; }
+.dw-tip-comment-empty { color: var(--dsw-alias-label-secondary, #8b919d); }
+/* 靠近窗口底部时卡片挂在行上方，以行顶为底边向上展开。 */
+.dw-tip-above { transform: translateY(-100%); }
 
 /* A failure that must not be missed: above the dialog, readable for a few seconds. */
 .dw-toast {
